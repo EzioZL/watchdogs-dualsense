@@ -324,6 +324,57 @@
                                         </Border>
                                     </UniformGrid>
 
+                                    <!-- OTA Update Available Banner (auto-shows when newer GitHub Release exists) -->
+                                    <Border x:Name="BannerOtaUpdate" Visibility="Collapsed"
+                                            Background="#102235" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
+                                            CornerRadius="12" Padding="16,13" Margin="0,0,0,14">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="9" Height="9" Fill="{StaticResource CyanBrush}" Margin="0,0,8,0"/>
+                                                    <TextBlock x:Name="TxtOtaTitle" Text="发现新版本"
+                                                               Foreground="#BAE6FD" FontSize="13" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtOtaDesc"
+                                                           Text="支持一键在线无损更新，自动保留你的配置与日志。"
+                                                           Foreground="{StaticResource TextSub}" FontSize="11.5" TextWrapping="Wrap" Margin="17,4,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="BtnOtaNotes" Content="查看说明" Style="{StaticResource ChipButton}" Height="36" Margin="0,0,8,0" Click="BtnOtaNotes_Click"/>
+                                                <Button x:Name="BtnOtaNow" Content="立即在线更新" Style="{StaticResource PrimaryButton}" Height="36" Click="BtnOtaNow_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- ViGEmBus Missing Warning Banner (auto-hides once installed) -->
+                                    <Border x:Name="BannerVigemWarn" Visibility="Collapsed"
+                                            Background="#1E1912" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
+                                            CornerRadius="12" Padding="16,13" Margin="0,0,0,16">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="9" Height="9" Fill="{StaticResource AmberBrush}" Margin="0,0,8,0"/>
+                                                    <TextBlock x:Name="TxtVigemWarnTitle" Text="未检测到 ViGEmBus 虚拟手柄驱动"
+                                                               Foreground="#FDE68A" FontSize="13" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtVigemWarnDesc"
+                                                           Text="已开启内置虚拟 Xbox 手柄，但系统缺少 ViGEmBus 驱动；不安装则无法屏蔽 Steam 输入冲突。点击右侧即可离线一键安装。"
+                                                           Foreground="{StaticResource TextSub}" FontSize="11.5" TextWrapping="Wrap" Margin="17,4,0,0"/>
+                                            </StackPanel>
+                                            <Button x:Name="BtnInstallVigemDash" Grid.Column="1" Content="一键安装 ViGEmBus"
+                                                    Style="{StaticResource PrimaryButton}" Height="36" VerticalAlignment="Center"
+                                                    Click="BtnInstallVigem_Click"/>
+                                        </Grid>
+                                    </Border>
+
                                     <!-- Quick Switches Card -->
                                     <Border Style="{StaticResource GlassCard}">
                                         <StackPanel>
@@ -760,11 +811,11 @@
                                                 <Button x:Name="BtnBrowseGame" Grid.Column="1" Content="浏览…" Style="{StaticResource ChipButton}" Height="38" Margin="10,0,0,0" Click="BtnBrowseGame_Click"/>
                                             </Grid>
 
-                                            <!-- Plugin Status Rows -->
-                                            <UniformGrid Columns="2" Margin="0,0,0,16">
+                                            <!-- Plugin & Driver Status Rows -->
+                                            <UniformGrid Columns="3" Margin="0,0,0,16">
                                                 <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock Text="ds5_bridge (Lua State Mod)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="ds5_bridge (Lua State Mod)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                             <Ellipse x:Name="DotBridgeInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
                                                             <TextBlock x:Name="TxtBridgeStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
@@ -772,12 +823,22 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,0">
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="3,0,3,0">
                                                     <StackPanel>
-                                                        <TextBlock Text="zDS5AudioRouter.asi (XAudio2)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="zDS5AudioRouter.asi (XAudio2)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                             <Ellipse x:Name="DotAsiInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
                                                             <TextBlock x:Name="TxtAsiStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ViGEmBus (Virtual Pad)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                            <Ellipse x:Name="DotVigemInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                                            <TextBlock x:Name="TxtVigemStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
@@ -785,6 +846,7 @@
 
                                             <StackPanel Orientation="Horizontal">
                                                 <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新游戏插件" Style="{StaticResource PrimaryButton}" Click="BtnInstallPlugins_Click"/>
+                                                <Button x:Name="BtnInstallVigemSetup" Content="一键安装 ViGEmBus" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource AmberBrush}" Height="40" Margin="12,0,0,0" Click="BtnInstallVigem_Click"/>
                                                 <Button x:Name="BtnUninstallPlugins" Content="卸载游戏插件" Style="{StaticResource ChipButton}" Height="40" Margin="12,0,0,0" Click="BtnUninstallPlugins_Click"/>
                                             </StackPanel>
                                         </StackPanel>
@@ -807,11 +869,13 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="BtnCheckUpdate" Content="检查更新" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource PsBlueBrush}" Margin="0,0,10,0" Click="BtnCheckUpdate_Click"/>
+                                                <Button x:Name="BtnExportDiag" Content="导出诊断日志" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource CyanBrush}" Margin="0,0,10,0" Click="BtnExportDiag_Click"/>
                                                 <Button x:Name="BtnOpenCfg" Content="编辑 config.ini" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenCfg_Click"/>
                                                 <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenDir_Click"/>
                                                 <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Click="BtnResetDef_Click"/>
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.0"
+                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.1"
                                                        Foreground="{StaticResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>

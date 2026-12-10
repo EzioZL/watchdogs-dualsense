@@ -11,7 +11,7 @@
     <AssemblyName>WatchDogs_DS5</AssemblyName>
     <RootNamespace>WatchDogsDS5</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>Watch Dogs DualSense Hub</Product>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <Compile Include="..\src\DualSenseHid.cs" Link="Core\DualSenseHid.cs" />
+    <Compile Include="..\src\DiagnosticsHelper.cs" Link="Core\DiagnosticsHelper.cs" />
+    <Compile Include="..\src\OtaUpdater.cs" Link="Core\OtaUpdater.cs" />
     <Compile Include="..\src\WasapiDirectOut.cs" Link="Core\WasapiDirectOut.cs" />
     <Compile Include="..\src\HapticEngine.cs" Link="Core\HapticEngine.cs" />
     <Compile Include="..\src\SpeakerSynthesizer.cs" Link="Core\SpeakerSynthesizer.cs" />

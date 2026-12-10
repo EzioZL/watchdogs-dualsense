@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -15,6 +16,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DS5WD;
 using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
@@ -34,8 +36,16 @@ namespace WatchDogsDS5
         bool _isExiting;
         bool _hardwareBusy;
         string _idleLightMode = "breath";
+        const string SuiteVersion = "1.0.1";
+        const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
+        bool _vigemInstalling;
+        int _vigemCheckTicks;
+        bool _otaBusy;
+        OtaUpdateInfo _latestOtaInfo;
         string _lastDetectedPadName = "";
+        string _lastPadError = "";
         bool _lastPadConnected;
+        bool _padProbeLoggedOnce;
         int _hidProbeTicks;
         double _breathPhase;
 
@@ -48,6 +58,7 @@ namespace WatchDogsDS5
         Forms.NotifyIcon _trayIcon;
         Forms.ToolStripMenuItem _trayToggleItem;
         Forms.ToolStripMenuItem _trayOpenItem;
+        Forms.ToolStripMenuItem _trayDiagItem;
         Forms.ToolStripMenuItem _trayExitItem;
 
         static readonly WeaponArchetype[] AllArchetypes = new[]
@@ -70,6 +81,12 @@ namespace WatchDogsDS5
             _configPath = Path.Combine(_appDir, "config.ini");
             _engineExePath = Path.Combine(_appDir, "core", "DS5Engine.exe");
             _gameFilesDir = Path.Combine(_appDir, "game_files");
+
+            UiLogger.Init(_appDir);
+            AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+                UiLogger.Log("FATAL", $"AppDomain UnhandledException: {ev.ExceptionObject}");
+            Dispatcher.UnhandledException += (_, ev) =>
+                UiLogger.Log("ERROR", $"Dispatcher UnhandledException: {ev.Exception}");
 
             _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
             _saveDebounceTimer.Tick += (_, __) => { _saveDebounceTimer.Stop(); SaveConfig(showToast: true); };
@@ -121,6 +138,9 @@ namespace WatchDogsDS5
             {
                 StartEngine(silentToast: false);
             }
+
+            // Background silent OTA update check (non-blocking)
+            _ = CheckForUpdatesAsync(silent: true);
         }
 
         async Task RenderAllPagesToAsync(string outDir)
@@ -199,9 +219,11 @@ namespace WatchDogsDS5
                 var menu = new Forms.ContextMenuStrip();
                 _trayOpenItem = new Forms.ToolStripMenuItem("打开控制中心", null, (_, __) => RestoreFromTray());
                 _trayToggleItem = new Forms.ToolStripMenuItem("启动驱动", null, (_, __) => Dispatcher.Invoke(() => ToggleEngine()));
+                _trayDiagItem = new Forms.ToolStripMenuItem("导出诊断日志（反馈问题）", null, (_, __) => Dispatcher.Invoke(() => ExportDiagnosticLog()));
                 _trayExitItem = new Forms.ToolStripMenuItem("彻底退出", null, (_, __) => Dispatcher.Invoke(ForceExit));
                 menu.Items.Add(_trayOpenItem);
                 menu.Items.Add(_trayToggleItem);
+                menu.Items.Add(_trayDiagItem);
                 menu.Items.Add(new Forms.ToolStripSeparator());
                 menu.Items.Add(_trayExitItem);
 
@@ -409,6 +431,7 @@ namespace WatchDogsDS5
         void SettingChanged(object sender, RoutedEventArgs e)
         {
             if (_suppressEvents) return;
+            RefreshViGEmStatus();
             SaveConfig(showToast: true);
         }
 
@@ -526,11 +549,19 @@ namespace WatchDogsDS5
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
                 _engineProc = Process.Start(psi);
+                UiLogger.Log("INFO", $"Started DS5Engine (PID={_engineProc?.Id}) args={args}");
                 UpdateEngineStatusUi();
-                if (!silentToast) ShowToast(Strings.T("msg.started"));
+                if (!silentToast)
+                {
+                    if (ChkVirtualPad.IsChecked == true && !IsViGEmBusInstalled())
+                        ShowToast(Strings.T("msg.vigem.startwarn"), isError: true);
+                    else
+                        ShowToast(Strings.T("msg.started"));
+                }
             }
             catch (Exception ex)
             {
+                UiLogger.Log("ERROR", $"StartEngine failed: {ex}");
                 ShowToast("Start Error: " + ex.Message, isError: true);
             }
         }
@@ -631,24 +662,41 @@ namespace WatchDogsDS5
 
             // 2. Live Watch Dogs 1 process & Lua ds5_state.txt status
             UpdateGameTelemetryUi();
+
+            // 3. Periodic ViGEmBus driver status check (every 5s)
+            _vigemCheckTicks++;
+            if (_vigemCheckTicks == 1 || _vigemCheckTicks % 5 == 0)
+                RefreshViGEmStatus();
         }
 
         async void ProbeControllerNonBlocking()
         {
-            var (ok, name) = await Task.Run(() =>
+            var (ok, name, err) = await Task.Run(() =>
             {
                 try
                 {
                     using var hid = new DualSenseHid();
                     if (hid.Open())
-                        return (true, string.IsNullOrWhiteSpace(hid.ProductName) ? "DualSense Controller" : hid.ProductName);
+                        return (true, string.IsNullOrWhiteSpace(hid.ProductName) ? "DualSense Controller" : hid.ProductName, "");
+                    return (false, "", hid.LastError ?? "");
                 }
-                catch { }
-                return (false, "");
+                catch (Exception ex)
+                {
+                    return (false, "", ex.Message);
+                }
             });
 
             if (IsEngineRunning()) return;
+            bool stateChanged = !_padProbeLoggedOnce || ok != _lastPadConnected || (!ok && err != _lastPadError);
+            _padProbeLoggedOnce = true;
             _lastPadConnected = ok;
+            _lastPadError = err;
+            if (stateChanged)
+            {
+                UiLogger.Log(ok ? "INFO" : "WARN", ok
+                    ? $"Controller detected: {name}"
+                    : $"Controller not detected: {err}");
+            }
             if (ok)
             {
                 _lastDetectedPadName = name;
@@ -1050,6 +1098,128 @@ namespace WatchDogsDS5
                 TxtAsiStatus.Text = Strings.IsEn ? "Installed (Update Available)" : "已安装（可更新至最新版）";
             else
                 TxtAsiStatus.Text = Strings.T("st.miss");
+
+            RefreshViGEmStatus();
+        }
+
+        static bool IsViGEmBusInstalled()
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\ViGEmBus");
+                return key != null;
+            }
+            catch { return false; }
+        }
+
+        void RefreshViGEmStatus()
+        {
+            if (!IsInitialized || BannerVigemWarn == null) return;
+            bool installed = IsViGEmBusInstalled();
+            bool vpadWanted = ChkVirtualPad?.IsChecked == true;
+
+            BannerVigemWarn.Visibility = (!installed && vpadWanted) ? Visibility.Visible : Visibility.Collapsed;
+
+            if (DotXInput != null)
+            {
+                DotXInput.Fill = (MediaBrush)FindResource(installed ? "GreenBrush" : (vpadWanted ? "AmberBrush" : "TextMuted"));
+            }
+            if (DotVigemInst != null)
+            {
+                DotVigemInst.Fill = (MediaBrush)FindResource(installed ? "GreenBrush" : "AmberBrush");
+            }
+            if (TxtVigemStatus != null)
+            {
+                TxtVigemStatus.Text = Strings.T(installed ? "vigem.st.ok" : "vigem.st.miss");
+            }
+            if (!_vigemInstalling && BtnInstallVigemSetup != null)
+            {
+                BtnInstallVigemSetup.Content = Strings.T(installed ? "vigem.btn.reinst" : "vigem.btn.inst");
+                BtnInstallVigemSetup.BorderBrush = (MediaBrush)FindResource(installed ? "TextMuted" : "AmberBrush");
+            }
+        }
+
+        async void BtnInstallVigem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_vigemInstalling) return;
+            _vigemInstalling = true;
+            if (BtnInstallVigemDash != null) BtnInstallVigemDash.IsEnabled = false;
+            if (BtnInstallVigemSetup != null) BtnInstallVigemSetup.IsEnabled = false;
+
+            try
+            {
+                string redistDir = Path.Combine(_appDir, "redist");
+                string installer = Path.Combine(redistDir, "ViGEmBus_Setup.exe");
+                if (!File.Exists(installer))
+                {
+                    string alt = Path.Combine(redistDir, "ViGEmBus_1.22.0_x64_x86_arm64.exe");
+                    if (File.Exists(alt)) installer = alt;
+                }
+
+                if (!File.Exists(installer))
+                {
+                    if (BtnInstallVigemDash != null) BtnInstallVigemDash.Content = Strings.T("vigem.btn.dl");
+                    if (BtnInstallVigemSetup != null) BtnInstallVigemSetup.Content = Strings.T("vigem.btn.dl");
+                    Directory.CreateDirectory(redistDir);
+                    UiLogger.Log("INFO", $"Bundled ViGEmBus installer not found locally; downloading from {ViGEmBusDownloadUrl}");
+
+                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("WatchDogs-DS5-Hub/" + SuiteVersion);
+                    byte[] data = await http.GetByteArrayAsync(ViGEmBusDownloadUrl);
+                    await File.WriteAllBytesAsync(installer, data);
+                    UiLogger.Log("INFO", $"Downloaded ViGEmBus installer ({data.Length} bytes) to {installer}");
+                }
+
+                if (BtnInstallVigemDash != null) BtnInstallVigemDash.Content = Strings.T("vigem.btn.run");
+                if (BtnInstallVigemSetup != null) BtnInstallVigemSetup.Content = Strings.T("vigem.btn.run");
+
+                UiLogger.Log("INFO", $"Launching ViGEmBus installer: {installer}");
+                var psi = new ProcessStartInfo
+                {
+                    FileName = installer,
+                    UseShellExecute = true,
+                    Verb = "runas"
+                };
+
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    await proc.WaitForExitAsync();
+                    UiLogger.Log("INFO", $"ViGEmBus installer exited with code {proc.ExitCode}");
+                }
+
+                bool nowOk = IsViGEmBusInstalled();
+                RefreshViGEmStatus();
+                if (nowOk)
+                    ShowToast(Strings.T("msg.vigem.ok"));
+                else
+                    ShowToast(Strings.T("msg.vigem.cancel"), isError: false);
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                // User declined UAC prompt
+                UiLogger.Log("WARN", "ViGEmBus UAC elevation canceled by user");
+                ShowToast(Strings.T("msg.vigem.cancel"), isError: false);
+            }
+            catch (Exception ex)
+            {
+                UiLogger.Log("ERROR", $"InstallViGEmBus failed: {ex}");
+                ShowToast(Strings.T("msg.vigem.err", ex.Message), isError: true);
+            }
+            finally
+            {
+                _vigemInstalling = false;
+                if (BtnInstallVigemDash != null)
+                {
+                    BtnInstallVigemDash.IsEnabled = true;
+                    BtnInstallVigemDash.Content = Strings.T("vigem.btn.inst");
+                }
+                if (BtnInstallVigemSetup != null)
+                {
+                    BtnInstallVigemSetup.IsEnabled = true;
+                }
+                RefreshViGEmStatus();
+            }
         }
 
         void BtnInstallPlugins_Click(object sender, RoutedEventArgs e)
@@ -1072,6 +1242,9 @@ namespace WatchDogsDS5
                 string dstBridge = Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge");
                 if (Directory.Exists(srcBridge))
                     CopyDirectory(srcBridge, dstBridge);
+
+                // 确保纯原版游戏存在 data_win64\logs 目录，防止 Lua io.open 写 ds5_state.txt 失败
+                Directory.CreateDirectory(Path.Combine(gameDir, "data_win64", "logs"));
 
                 string srcAsi = Path.Combine(_gameFilesDir, "zDS5AudioRouter.asi");
                 string dstAsi = Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi");
@@ -1118,7 +1291,168 @@ namespace WatchDogsDS5
             }
         }
 
+        // ══════════════════ OTA ONLINE UPDATES ══════════════════
+
+        async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_otaBusy) return;
+            await CheckForUpdatesAsync(silent: false);
+        }
+
+        async Task CheckForUpdatesAsync(bool silent)
+        {
+            if (_otaBusy) return;
+            _otaBusy = true;
+            if (!silent && BtnCheckUpdate != null)
+            {
+                BtnCheckUpdate.IsEnabled = false;
+                BtnCheckUpdate.Content = Strings.T("st.checking");
+            }
+
+            try
+            {
+                var info = await OtaUpdater.CheckForUpdateAsync(SuiteVersion);
+                if (!string.IsNullOrEmpty(info.Error))
+                {
+                    UiLogger.Log("WARN", $"OTA check failed: {info.Error}");
+                    if (!silent) ShowToast(Strings.T("msg.ota.checkerr", info.Error), isError: true);
+                    return;
+                }
+
+                _latestOtaInfo = info;
+                UiLogger.Log("INFO", $"OTA check OK: local=v{SuiteVersion}, latest={info.LatestTag}, hasUpdate={info.HasUpdate}");
+
+                if (info.HasUpdate)
+                {
+                    RefreshOtaBannerText();
+                    BannerOtaUpdate.Visibility = Visibility.Visible;
+                    if (!silent)
+                    {
+                        ShowToast(Strings.T("msg.ota.found", info.LatestVersion));
+                        if (NavDash != null) NavDash.IsChecked = true;
+                    }
+                }
+                else
+                {
+                    BannerOtaUpdate.Visibility = Visibility.Collapsed;
+                    if (!silent) ShowToast(Strings.T("msg.ota.latest", SuiteVersion));
+                }
+            }
+            catch (Exception ex)
+            {
+                UiLogger.Log("ERROR", $"OTA check exception: {ex}");
+                if (!silent) ShowToast(Strings.T("msg.ota.checkerr", ex.Message), isError: true);
+            }
+            finally
+            {
+                _otaBusy = false;
+                if (BtnCheckUpdate != null)
+                {
+                    BtnCheckUpdate.IsEnabled = true;
+                    BtnCheckUpdate.Content = Strings.T("st.update");
+                }
+            }
+        }
+
+        void RefreshOtaBannerText()
+        {
+            if (_latestOtaInfo == null || !_latestOtaInfo.HasUpdate) return;
+            TxtOtaTitle.Text = Strings.T("ota.title", _latestOtaInfo.LatestVersion, SuiteVersion);
+            TxtOtaDesc.Text = Strings.T("ota.desc");
+            BtnOtaNotes.Content = Strings.T("ota.btn.notes");
+            if (!_otaBusy) BtnOtaNow.Content = Strings.T("ota.btn.now");
+        }
+
+        void BtnOtaNotes_Click(object sender, RoutedEventArgs e)
+        {
+            string url = !string.IsNullOrEmpty(_latestOtaInfo?.ReleasePageUrl)
+                ? _latestOtaInfo.ReleasePageUrl
+                : OtaUpdater.LatestReleaseUrl;
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        }
+
+        async void BtnOtaNow_Click(object sender, RoutedEventArgs e)
+        {
+            if (_otaBusy || _latestOtaInfo == null || !_latestOtaInfo.HasUpdate) return;
+            _otaBusy = true;
+            BtnOtaNow.IsEnabled = false;
+            BtnOtaNotes.IsEnabled = false;
+            if (BtnCheckUpdate != null) BtnCheckUpdate.IsEnabled = false;
+            BtnOtaNow.Content = Strings.T("ota.btn.dl", 0);
+
+            try
+            {
+                UiLogger.Log("INFO", $"Starting OTA download: {_latestOtaInfo.DownloadUrl}");
+                var progress = new Progress<int>(pct =>
+                {
+                    BtnOtaNow.Content = Strings.T("ota.btn.dl", pct);
+                });
+
+                string zipPath = await OtaUpdater.DownloadAndVerifyZipAsync(_latestOtaInfo, progress);
+                UiLogger.Log("INFO", $"OTA zip downloaded & verified: {zipPath}");
+
+                BtnOtaNow.Content = Strings.T("ota.btn.apply");
+                StopEngine(showToast: false);
+                OtaUpdater.LaunchHotSwapUpdater(zipPath, _appDir, Environment.ProcessId);
+                UiLogger.Log("INFO", "Launched OTA hot-swap updater script, exiting current hub...");
+                ForceExit();
+            }
+            catch (Exception ex)
+            {
+                UiLogger.Log("ERROR", $"OTA update failed: {ex}");
+                ShowToast(Strings.T("msg.ota.dlerr", ex.Message), isError: true);
+                _otaBusy = false;
+                BtnOtaNow.IsEnabled = true;
+                BtnOtaNotes.IsEnabled = true;
+                if (BtnCheckUpdate != null) BtnCheckUpdate.IsEnabled = true;
+                BtnOtaNow.Content = Strings.T("ota.btn.now");
+            }
+        }
+
         // ══════════════════ UTILITIES ══════════════════
+
+        void BtnExportDiag_Click(object sender, RoutedEventArgs e) => ExportDiagnosticLog();
+
+        async void ExportDiagnosticLog()
+        {
+            if (BtnExportDiag != null) BtnExportDiag.IsEnabled = false;
+            try
+            {
+                string gameDir = TxtGamePath.Text.Trim();
+                bool engineRunning = IsEngineRunning();
+                string padName = _lastDetectedPadName;
+                string padErr = _lastPadError;
+                bool padConnected = _lastPadConnected;
+
+                string reportPath = await Task.Run(() =>
+                    DiagnosticReport.Generate(
+                        _appDir,
+                        _configPath,
+                        gameDir,
+                        SuiteVersion,
+                        engineRunning,
+                        padConnected,
+                        padName,
+                        padErr));
+
+                UiLogger.Log("INFO", $"Exported diagnostic report: {reportPath}");
+                ShowToast(Strings.T("msg.diag.ok"));
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{reportPath}\"") { UseShellExecute = true });
+                }
+                catch { }
+            }
+            catch (Exception ex)
+            {
+                UiLogger.Log("ERROR", $"ExportDiagnosticLog failed: {ex}");
+                ShowToast(Strings.T("msg.diag.err", ex.Message), isError: true);
+            }
+            finally
+            {
+                if (BtnExportDiag != null) BtnExportDiag.IsEnabled = true;
+            }
+        }
 
         void BtnOpenCfg_Click(object sender, RoutedEventArgs e)
         {
@@ -1192,6 +1526,10 @@ namespace WatchDogsDS5
             TxtDashAutoStartDesc.Text = Strings.T("dash.autostart.d");
             TxtDashTray.Text = Strings.T("dash.tray");
             TxtDashTrayDesc.Text = Strings.T("dash.tray.d");
+            TxtVigemWarnTitle.Text = Strings.T("vigem.warn.t");
+            TxtVigemWarnDesc.Text = Strings.T("vigem.warn.d");
+            if (!_vigemInstalling) BtnInstallVigemDash.Content = Strings.T("vigem.btn.inst");
+            RefreshOtaBannerText();
 
             TxtTrCard.Text = Strings.T("tr.card");
             TxtTrStr.Text = Strings.T("tr.str");
@@ -1293,11 +1631,14 @@ namespace WatchDogsDS5
             BtnUninstallPlugins.Content = Strings.T("st.uninstall");
             TxtStTips.Text = Strings.T("st.tips");
             TxtStTipsBody.Text = Strings.T("st.tips.body");
+            if (!_otaBusy) BtnCheckUpdate.Content = Strings.T("st.update");
+            BtnExportDiag.Content = Strings.T("st.diag");
             BtnOpenCfg.Content = Strings.T("st.opencfg");
             BtnOpenDir.Content = Strings.T("st.opendir");
             BtnResetDef.Content = Strings.T("st.reset");
 
             if (_trayOpenItem != null) _trayOpenItem.Text = Strings.IsEn ? "Open Control Hub" : "打开控制中心";
+            if (_trayDiagItem != null) _trayDiagItem.Text = Strings.T("tray.diag");
             if (_trayExitItem != null) _trayExitItem.Text = Strings.IsEn ? "Exit Completely" : "彻底退出";
 
             UpdateEngineStatusUi();

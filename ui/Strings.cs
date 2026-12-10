@@ -47,6 +47,14 @@ namespace WatchDogsDS5
             ["dash.autostart.d"] = ("启动本程序后静默拉起后台引擎，直接进游戏开玩", "Starts core engine silently in background when hub opens"),
             ["dash.tray"]        = ("关闭窗口时最小化到系统托盘", "Minimize to system tray on close"),
             ["dash.tray.d"]      = ("点右上角关闭仅收进托盘继续保持驱动运行（托盘右键可彻底退出）", "Keep engine running in tray when closing window"),
+            ["vigem.warn.t"]     = ("未检测到 ViGEmBus 虚拟手柄驱动", "ViGEmBus Virtual Controller Driver Not Installed"),
+            ["vigem.warn.d"]     = ("已开启内置虚拟 Xbox 手柄，但系统缺少 ViGEmBus 驱动；不安装则无法屏蔽 Steam 输入冲突。点击右侧即可离线一键安装。", "Built-in Virtual Xbox Pad requires ViGEmBus to avoid Steam Input conflicts. Click to install in one click."),
+            ["vigem.btn.inst"]   = ("一键安装 ViGEmBus", "Install ViGEmBus"),
+            ["vigem.btn.reinst"] = ("修复 / 重装 ViGEmBus", "Repair ViGEmBus"),
+            ["vigem.btn.dl"]     = ("正在下载 ViGEmBus…", "Downloading ViGEmBus…"),
+            ["vigem.btn.run"]    = ("等待安装完成…", "Installing…"),
+            ["vigem.st.ok"]      = ("已安装就绪", "Installed & Ready"),
+            ["vigem.st.miss"]    = ("未安装（推荐安装）", "Not Installed (Recommended)"),
 
             // Triggers & Haptics page
             ["tr.card"]      = ("自适应扳机调校（8 档武器 + GTA6 两段式油门）", "Adaptive Triggers (8 Weapons + 2-Stage Gas)"),
@@ -139,6 +147,16 @@ namespace WatchDogsDS5
             ["st.opencfg"]   = ("编辑 config.ini", "Edit config.ini"),
             ["st.opendir"]   = ("打开程序目录", "Open App Folder"),
             ["st.reset"]     = ("恢复默认配置", "Reset Defaults"),
+            ["st.diag"]      = ("导出诊断日志", "Export Diagnostic Log"),
+            ["st.update"]    = ("检查更新", "Check Updates"),
+            ["st.checking"]  = ("检查中…", "Checking…"),
+            ["tray.diag"]    = ("导出诊断日志（反馈问题）", "Export Diagnostic Log"),
+            ["ota.title"]    = ("发现新版本 v{0}（当前 v{1}）", "Update Available: v{0} (Current v{1})"),
+            ["ota.desc"]     = ("支持一键在线无损更新，自动保留你的配置与日志。", "One-click OTA update — preserves your config.ini and logs."),
+            ["ota.btn.now"]  = ("立即在线更新", "Update Now"),
+            ["ota.btn.notes"]= ("查看说明", "Release Notes"),
+            ["ota.btn.dl"]   = ("正在下载 {0}%…", "Downloading {0}%…"),
+            ["ota.btn.apply"]= ("正在应用并重启…", "Applying & Restarting…"),
 
             // Toast messages
             ["msg.saved"]    = ("配置已自动保存（重启驱动后新参数立即生效）", "Settings saved automatically"),
@@ -149,6 +167,16 @@ namespace WatchDogsDS5
             ["msg.removed"]  = ("已从游戏目录卸载本套件插件", "Plugins removed from game directory"),
             ["msg.badpath"]  = ("该目录下未找到 bin\\Watch_Dogs.exe，请选择正确的游戏根目录", "bin\\Watch_Dogs.exe not found in selected folder"),
             ["msg.locked"]   = ("游戏正在运行中，请先退出 Watch Dogs 后再安装/更新插件", "Game is currently running — please close Watch Dogs first"),
+            ["msg.diag.ok"]  = ("诊断日志已导出！请将该文件发给开发者或提交至 GitHub Issue", "Diagnostic log exported! Send this file to the developer or GitHub Issues"),
+            ["msg.diag.err"] = ("导出诊断日志失败：{0}", "Failed to export diagnostic log: {0}"),
+            ["msg.vigem.ok"] = ("ViGEmBus 驱动安装成功！若后台驱动已在运行，重启驱动即可生效", "ViGEmBus installed! Restart the engine if it is already running."),
+            ["msg.vigem.cancel"] = ("ViGEmBus 安装未完成或已取消，你可随时在控制台再次点击安装", "ViGEmBus installation was canceled or incomplete."),
+            ["msg.vigem.err"] = ("ViGEmBus 安装失败：{0}", "ViGEmBus install failed: {0}"),
+            ["msg.vigem.startwarn"] = ("驱动已启动，但未检测到 ViGEmBus 虚拟手柄驱动（建议在控制台一键安装）", "Engine started, but ViGEmBus driver is missing (click Install on Dashboard)"),
+            ["msg.ota.latest"]  = ("当前已是最新版本（v{0}）", "You are already on the latest version (v{0})"),
+            ["msg.ota.found"]   = ("发现新版本 v{0}！可在控制台横幅一键在线更新", "New version v{0} available! Click Update Now on Dashboard."),
+            ["msg.ota.checkerr"]= ("检查更新失败（{0}），请检查网络或稍后重试", "Update check failed ({0})"),
+            ["msg.ota.dlerr"]   = ("在线更新失败：{0}（可点「查看说明」手动下载）", "OTA update failed: {0} (click Release Notes to download manually)"),
         };
 
         public static string T(string key, params object[] args)
