@@ -249,7 +249,9 @@ local function FlushState()
     local dead = (b and b.dead) and 1 or 0
     if dead == 1 then health = 0.0 end
     local focus = (b and b.focus) and 1 or 0
-    local loading = (b and b.loading) and 1 or 0
+    -- 仅当 ds5_monitor 实际就绪（整合包 Scripts_Loader 环境）时才信任初始 loading=true，
+    -- 防止纯原版 + NexusTools 环境下因无 Scripts_Loader 导致 loading 永久卡死在 1
+    local loading = (b and b.monitorReady and b.loading) and 1 or 0
     local scanning = (b and b.scanning) and 1 or 0
     local evading = (b and b.evading) and 1 or 0
     local scanPct = 0.0
