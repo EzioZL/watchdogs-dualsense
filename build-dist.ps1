@@ -40,6 +40,7 @@ Copy-Item (Join-Path $root 'game\mod\workspace\domino\user\windycity\mods\ds5_br
 Copy-Item (Join-Path $root 'asi\zDS5AudioRouter.asi') (Join-Path $gfDir 'zDS5AudioRouter.asi') -Force
 
 # Keep local app\ synced with staged binaries
+New-Item -ItemType Directory -Path (Join-Path $root 'app\core') -Force | Out-Null
 Copy-Item (Join-Path $stage 'WatchDogs_DS5.exe') (Join-Path $root 'app\WatchDogs_DS5.exe') -Force
 Copy-Item (Join-Path $coreDir 'DS5Engine.exe') (Join-Path $root 'app\core\DS5Engine.exe') -Force
 
