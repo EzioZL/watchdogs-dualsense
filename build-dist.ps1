@@ -1,9 +1,13 @@
-﻿# Watch Dogs 1 x DualSense Adaptation Suite v1.0.0 — Clean Release Packager
-# Usage: powershell -ExecutionPolicy Bypass -File build-dist.ps1
+﻿# Watch Dogs 1 x DualSense Adaptation Suite — Clean Release Packager
+# Usage: powershell -ExecutionPolicy Bypass -File build-dist.ps1 [-Version 1.0.1]
+
+param(
+    [string]$Version = '1.0.1'
+)
 
 $ErrorActionPreference = 'Stop'
 $root = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-$version = '1.0.0'
+$version = $Version.TrimStart('v', 'V')
 $stage = Join-Path $root 'dist\WatchDogs_DS5'
 $coreDir = Join-Path $stage 'core'
 $gfDir = Join-Path $stage 'game_files'
@@ -38,6 +42,14 @@ New-Item -ItemType Directory -Path $bridgeDst -Force | Out-Null
 Copy-Item (Join-Path $root 'game\mod\modconfig.json') (Join-Path $gfDir 'ds5_bridge\modconfig.json') -Force
 Copy-Item (Join-Path $root 'game\mod\workspace\domino\user\windycity\mods\ds5_bridge\*.lua') $bridgeDst -Force
 Copy-Item (Join-Path $root 'asi\zDS5AudioRouter.asi') (Join-Path $gfDir 'zDS5AudioRouter.asi') -Force
+
+# Optional bundled ViGEmBus official installer (offline one-click install)
+$vigemSrc = Join-Path $root 'app\redist\ViGEmBus_Setup.exe'
+if (Test-Path $vigemSrc) {
+    $redistDst = Join-Path $stage 'redist'
+    New-Item -ItemType Directory -Path $redistDst -Force | Out-Null
+    Copy-Item $vigemSrc (Join-Path $redistDst 'ViGEmBus_Setup.exe') -Force
+}
 
 # Keep local app\ synced with staged binaries
 New-Item -ItemType Directory -Path (Join-Path $root 'app\core') -Force | Out-Null

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.1 (2026-12-11)
+
+### Fixed
+- **Universal DualSense & DualSense Edge USB Detection**: Removed the hardcoded `col01` HID path filter in `DualSenseHid.cs` that broke detection on standard Windows single-collection drivers (both standard DualSense `PID 0x0CE6` and DualSense Edge `PID 0x0DF2`, including Pico 2 W USB adapters). Now matches accurately by Sony VID/PID and HID Gamepad capabilities (`UsagePage=0x0001`, `Usage=0x0005`, `OutputReportByteLength=64`), and properly frees `SetupDiDestroyDeviceInfoList` handles.
+- **Vanilla Watch Dogs 1 + NexusTools Compatibility**: Automatically creates `data_win64\logs\` during plugin installation and engine startup so Lua `io.open` never silently fails; prevents `loading=1` from locking haptics and triggers when `ds5_monitor` (`Scripts_Loader`) is absent on vanilla installations while keeping full Windy City / Living City modpack behavior intact.
+
+### Added
+- **Built-In OTA Online Updates (`OtaUpdater.cs`)**: Rate-limit-free update checks via GitHub Releases redirect, Dashboard update banner, manual "Check Updates" button, verified ZIP downloads, and lossless hot-swap updating that preserves `config.ini` and `logs\`.
+- **Automatic Engine/UI Logging & 1-Click Diagnostic Export (`DiagnosticsHelper.cs`)**: Background `DS5Engine.exe` output now logs with timestamps to `logs\ds5_engine.log`, and the Hub provides a 1-click "Export Diagnostic Log" button (Setup page & tray menu) capturing Sony HID enumeration, WASAPI 4ch endpoints, driver/process checks, plugin status, and log tails.
+- **ViGEmBus Driver Warning Banner & Offline 1-Click Installer**: Detects missing ViGEmBus driver on Dashboard/Setup and installs the bundled official signed `v1.22.0` driver offline (with GitHub Release fallback).
+
 ## v1.0.0 (2026-12-10)
 
 ### Added
