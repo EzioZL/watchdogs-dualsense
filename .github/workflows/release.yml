@@ -47,32 +47,30 @@ jobs:
             dist/WatchDogs_DS5/WatchDogs_DS5.exe, `
             dist/WatchDogs_DS5/core/DS5Engine.exe, `
             dist/WatchDogs_DS5/game_files/zDS5AudioRouter.asi -Algorithm SHA256
-          $lines = $hashes | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" }
-          $hashBlock = $lines -join "`n"
-          @"
-## Watch Dogs 1 × PlayStation 5 DualSense Suite ``v1.0.0``
-
-First-party grade PlayStation 5 **DualSense** & **DualSense Edge** adaptation for *Watch Dogs 1* (PC v1.06.329) — verified on both **Vanilla** and **Windy City V3** modpack, working seamlessly over standard 2-channel Stereo HDMI/TV/speaker audio.
-
-### Key Highlights
-- **Single-Entry Modern Dark WPF Hub (``WatchDogs_DS5.exe``)**: Frameless PS5 × ctOS control center with live glowing DualSense SVG preview, system-tray hosting, instant **EN / 中文** toggle, live hardware preview (triggers, haptics, speaker, lightbar), and **1-click game plugin install/uninstall**.
-- **8-Tier Adaptive Triggers + 2-Stage GTA6-Style Throttle**: Differentiated L2 weapon-weight resistance + R2 trigger wall / full-auto kick, progressive vehicle throttle with shift detents & ABS brake, and **0 ms instant release** on Map/Pause.
-- **True 4ch USB LRA HD Haptics + ``<2 ms`` Native XInput Translator**: Direct 4-channel 48 kHz voice-coil haptics (car crashes, breakable light poles/trash cans, two-stage baton melee punch, multi-layer weapon recoil).
-- **Exclusive Zero-Echo Phone & Police Radio Speaker (``zDS5AudioRouter.asi``)**: XAudio2 voice-timbre router with Utterance Lock & 16s Call Session Memory — callers & police radio play exclusively on the DualSense speaker while Aiden & street NPCs stay on main speakers, plus 3-stage ctOS hacking chimes.
-- **PS5 Native Split-Click & 4-Way Touchpad**: Left-Half Click = Map (0 ms trigger release), Right-Half Click = Smartphone, On-Foot & In-Vehicle 4-way swipes (pure controller input, zero keyboard typing).
-
-### Quick Start
-1. Disable **Steam Input** for *Watch Dogs* (Properties → Controller → Disable Steam Input).
-2. Install [.NET 6.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0) and [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
-3. Extract ``DS5WatchDogs-v1.0.0-win64.zip``, launch **``WatchDogs_DS5.exe``**, open **Setup & About → Install / Update Plugins**, then **Dashboard → Start Engine** and launch *Watch Dogs 1*.
-
-> **Open Source & Reproducible Build**: Built directly from public MIT-licensed source code via GitHub Actions — zero third-party mods bundled.
-
-### SHA-256 Checksums
-``````text
-$hashBlock
-``````
-"@ | Out-File -FilePath release_notes.md -Encoding utf8
+          $hashLines = $hashes | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" }
+          $md = @(
+            '## Watch Dogs 1 x PlayStation 5 DualSense Suite `v1.0.0`'
+            ''
+            'First-party grade PlayStation 5 **DualSense** & **DualSense Edge** adaptation for *Watch Dogs 1* (PC v1.06.329) — verified on both **Vanilla** and **Windy City V3** modpack, working seamlessly over standard 2-channel Stereo HDMI/TV/speaker audio.'
+            ''
+            '### Key Highlights'
+            '- **Single-Entry Modern Dark WPF Hub (`WatchDogs_DS5.exe`)**: Frameless PS5 x ctOS control center with live glowing DualSense SVG preview, system-tray hosting, instant **EN / 中文** toggle, live hardware preview (triggers, haptics, speaker, lightbar), and **1-click game plugin install/uninstall**.'
+            '- **8-Tier Adaptive Triggers + 2-Stage GTA6-Style Throttle**: Differentiated L2 weapon-weight resistance + R2 trigger wall / full-auto kick, progressive vehicle throttle with shift detents & ABS brake, and **0 ms instant release** on Map/Pause.'
+            '- **True 4ch USB LRA HD Haptics + `<2 ms` Native XInput Translator**: Direct 4-channel 48 kHz voice-coil haptics (car crashes, breakable light poles/trash cans, two-stage baton melee punch, multi-layer weapon recoil).'
+            '- **Exclusive Zero-Echo Phone & Police Radio Speaker (`zDS5AudioRouter.asi`)**: XAudio2 voice-timbre router with Utterance Lock & 16s Call Session Memory — callers & police radio play exclusively on the DualSense speaker while Aiden & street NPCs stay on main speakers, plus 3-stage ctOS hacking chimes.'
+            '- **PS5 Native Split-Click & 4-Way Touchpad**: Left-Half Click = Map (0 ms trigger release), Right-Half Click = Smartphone, On-Foot & In-Vehicle 4-way swipes (pure controller input, zero keyboard typing).'
+            ''
+            '### Quick Start'
+            '1. Disable **Steam Input** for *Watch Dogs* (Properties -> Controller -> Disable Steam Input).'
+            '2. Install [.NET 6.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0) and [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).'
+            '3. Extract `DS5WatchDogs-v1.0.0-win64.zip`, launch **`WatchDogs_DS5.exe`**, open **Setup & About -> Install / Update Plugins**, then **Dashboard -> Start Engine** and launch *Watch Dogs 1*.'
+            ''
+            '> **Open Source & Reproducible Build**: Built directly from public MIT-licensed source code via GitHub Actions — zero third-party mods bundled.'
+            ''
+            '### SHA-256 Checksums'
+            '```text'
+          ) + $hashLines + @('```')
+          $md -join "`n" | Set-Content -Path release_notes.md -Encoding utf8
 
       - name: Publish GitHub Release
         env:
@@ -80,9 +78,8 @@ $hashBlock
         shell: pwsh
         run: |
           $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
-          # Remove any stale draft release if present
           gh release delete $tag --yes 2>$null | Out-Null
           gh release create $tag DS5WatchDogs-v1.0.0-win64.zip `
-            --title "Watch Dogs 1 × DualSense Suite $tag" `
+            --title "Watch Dogs 1 x DualSense Suite $tag" `
             --notes-file release_notes.md `
             --latest
