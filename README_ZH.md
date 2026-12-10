@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/zh_01_dash.png" alt="看门狗 1 DualSense 控制中心" width="820"/>
+  <img src="docs/images/en_01_dash.png" alt="看门狗 1 DualSense 控制中心" width="820"/>
 </p>
 
 ---
@@ -47,11 +47,11 @@
 
 | 扳机与 HD 触觉调校 | 扬声器试听与 RGB 灯带 |
 |---|---|
-| ![扳机与触觉](docs/images/zh_02_triggers.png) | ![喇叭与灯光](docs/images/zh_03_audio.png) |
+| ![扳机与触觉](docs/images/en_02_triggers.png) | ![喇叭与灯光](docs/images/en_03_audio.png) |
 
 | PS5 触摸板手势图解 | 游戏插件一键部署 |
 |---|---|
-| ![触摸板](docs/images/zh_04_touchpad.png) | ![插件部署](docs/images/zh_05_setup.png) |
+| ![触摸板](docs/images/en_04_touchpad.png) | ![插件部署](docs/images/en_05_setup.png) |
 
 ---
 
