@@ -1,0 +1,26 @@
+{
+    "friendlyId": "ds5_bridge",
+    "name": "DS5 Bridge - DualSense State Export",
+    "author": "ezio",
+    "description": "Exports WATCH_DOGS game state to a text file for the external DS5WatchDogs.exe bridge. Read-only: does not modify gameplay.",
+    "version": "0.3.0",
+    "modProfileUrl": "",
+    "authorProfileUrl": "",
+    "donationUrl": "",
+    "packages": [],
+    "packs": [],
+    "luaAutoStart": [
+        "domino/user/windycity/mods/ds5_bridge/autostart.lua"
+    ],
+    "dbOverrides": {},
+    "game": "Nexus",
+    "compatibleGameModes": [
+        "campaign",
+        "dlc_solo"
+    ],
+    "requiredMods": [],
+    "modsRecommendedBelowPriority": [],
+    "incompatibleMods": [],
+    "minTntVersion": "1.1.11",
+    "configVersion": 1
+}

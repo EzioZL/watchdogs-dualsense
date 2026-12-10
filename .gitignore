@@ -1,0 +1,28 @@
+# Build outputs
+bin/
+obj/
+build/
+dist/
+*.zip
+*.exe
+*.dll
+*.asi
+*.lib
+*.exp
+*.obj
+*.pdb
+
+# User / runtime / telemetry logs
+*.log
+*.err
+telemetry/
+ds5_state.txt
+ds5_ammo.txt
+
+# IDE & OS
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
