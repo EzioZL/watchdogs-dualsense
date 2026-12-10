@@ -182,6 +182,8 @@ namespace DS5WD
                         break;
                 }
             }
+            // 纯原版未运行 Windy City Scripts_Loader 时 monitor=0，避免初始 loading=1 永久锁死所有触觉与扳机
+            if (!s.MonitorReady && s.HasPos) s.IsLoading = false;
             return s;
         }
 

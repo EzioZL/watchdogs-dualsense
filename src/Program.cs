@@ -10,7 +10,8 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.0.0";
+        const string Version = "1.0.1";
+        static EngineLogTee _logTee;
 
         // 运行模式
         public enum Mode { Standalone, WithMod }
@@ -135,11 +136,26 @@ namespace DS5WD
             return local;
         }
 
+        static string ResolveLogDir()
+        {
+            string cfgPath = ResolveConfigPath();
+            string cfgDir = Path.GetDirectoryName(cfgPath);
+            if (!string.IsNullOrEmpty(cfgDir) && Directory.Exists(cfgDir))
+                return Path.Combine(cfgDir, "logs");
+            return Path.Combine(AppContext.BaseDirectory, "logs");
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             ParseArgs(args);
+            _logTee = EngineLogTee.Install(ResolveLogDir());
+            AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+            {
+                try { Console.Error.WriteLine($"[FATAL] UnhandledException: {ev.ExceptionObject}"); } catch { }
+                try { _logTee?.Flush(); } catch { }
+            };
 
             // 触觉频率扫描：判断执行器对哪个频段响应最好。
             // 这一条是盲区，只能靠人感受，所以做成独立入口。
@@ -165,16 +181,34 @@ namespace DS5WD
             catch { _enableVirtualPad = true; }
             Banner();
 
+            // 确保纯原版游戏的 data_win64\logs 目录存在，防止 Lua io.open 写 ds5_state.txt 静默失败
+            try
+            {
+                string stateDir = Path.GetDirectoryName(StatePath);
+                if (!string.IsNullOrEmpty(stateDir) && Directory.Exists(Path.GetDirectoryName(stateDir)))
+                    Directory.CreateDirectory(stateDir);
+            }
+            catch { }
+
             _hid = new DualSenseHid();
             if (!_hid.Open())
             {
-                Fail("未找到 DualSense 手柄。\n\n"
+                Console.WriteLine($"[HID] 打开失败原因：{_hid.LastError}");
+                var diags = DualSenseHid.EnumerateSonyHidDiagnostics(testReadWrite: true);
+                Console.WriteLine($"[HID] 扫描到 {diags.Count} 个 Sony (VID=0x054C) HID 接口：");
+                foreach (var d in diags)
+                {
+                    Console.WriteLine($"  - PID=0x{d.ProductId:X4} Name='{d.ProductName}' Usage=0x{d.UsagePage:X4}:0x{d.Usage:X4} In={d.InputReportLength} Out={d.OutputReportLength} Match={d.IsMatch} RW={d.CanOpenReadWrite}(err={d.OpenRwError}) | {d.Note}");
+                    Console.WriteLine($"    Path={d.Path}");
+                }
+                Fail($"未找到 DualSense 手柄（{_hid.LastError}）。\n\n"
                    + "请检查：\n"
-                   + "  1. 手柄是否用 USB 线连接\n"
+                   + "  1. 手柄是否用 USB 数据线直连（当前不支持纯蓝牙音频触觉）\n"
                    + "  2. 是否被 DSX / HidHide 占用（关掉它们再试）");
+                try { _logTee?.Dispose(); } catch { }
                 return;
             }
-            Console.WriteLine($"手柄　　：{_hid.ProductName}");
+            Console.WriteLine($"手柄　　：{_hid.ProductName} (PID=0x{_hid.ProductId:X4})");
 
             // 虚拟 Xbox 手柄：把 DualSense 翻译成 XInput，游戏不用 Steam Input 也能认
             // 默认关闭——只在游戏既认不出手柄、又不想靠 Steam Input 时才开
@@ -1071,6 +1105,7 @@ namespace DS5WD
             try { _haptics?.Dispose(); } catch { }
             try { _hid?.Dispose(); } catch { }
             Console.WriteLine("已断开。");
+            try { _logTee?.Dispose(); } catch { }
         }
 
         static void ParseArgs(string[] args)

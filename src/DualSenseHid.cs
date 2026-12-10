@@ -9,13 +9,21 @@ namespace DS5WD
     public sealed class DualSenseHid : IDisposable
     {
         const int VID_SONY = 0x054C;
+        const int PID_DUALSENSE = 0x0CE6;
+        const int PID_DUALSENSE_EDGE = 0x0DF2;
+        const ushort HID_USAGE_PAGE_GENERIC = 0x0001;
+        const ushort HID_USAGE_GAMEPAD = 0x0005;
 
         [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid g);
         [DllImport("hid.dll", CharSet = CharSet.Unicode)] static extern bool HidD_GetAttributes(IntPtr h, out HIDD_ATTRIBUTES a);
         [DllImport("hid.dll", CharSet = CharSet.Unicode)] static extern bool HidD_GetProductString(IntPtr h, StringBuilder b, int len);
+        [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(IntPtr h, out IntPtr ppd);
+        [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr ppd);
+        [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr ppd, out HIDP_CAPS caps);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr h, int f);
         [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref SP_DEVICE_INTERFACE_DATA did);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref SP_DEVICE_INTERFACE_DATA did, IntPtr det, int size, out int req, IntPtr dev);
+        [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFile(string n, uint acc, uint share, IntPtr sa, uint disp, uint fl, IntPtr t);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadFile(IntPtr h, byte[] buf, int n, out int read, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(IntPtr h, byte[] buf, int n, out int written, IntPtr ov);
@@ -24,6 +32,26 @@ namespace DS5WD
 
         [StructLayout(LayoutKind.Sequential)] struct HIDD_ATTRIBUTES { public int Size; public ushort VendorID, ProductID, VersionNumber; }
         [StructLayout(LayoutKind.Sequential)] struct SP_DEVICE_INTERFACE_DATA { public int cbSize; public Guid InterfaceClassGuid; public int Flags; public IntPtr Reserved; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct HIDP_CAPS
+        {
+            public ushort Usage;
+            public ushort UsagePage;
+            public ushort InputReportByteLength;
+            public ushort OutputReportByteLength;
+            public ushort FeatureReportByteLength;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 17)] public ushort[] Reserved;
+            public ushort NumberLinkCollectionNodes;
+            public ushort NumberInputButtonCaps;
+            public ushort NumberInputValueCaps;
+            public ushort NumberInputDataIndices;
+            public ushort NumberOutputButtonCaps;
+            public ushort NumberOutputValueCaps;
+            public ushort NumberOutputDataIndices;
+            public ushort NumberFeatureButtonCaps;
+            public ushort NumberFeatureValueCaps;
+            public ushort NumberFeatureDataIndices;
+        }
 
         IntPtr _handle = new IntPtr(-1);
         byte[] _out = new byte[64];
@@ -31,6 +59,26 @@ namespace DS5WD
         public bool IsOpen => _handle != new IntPtr(-1);
         public int ProductId { get; private set; }
         public string ProductName { get; private set; } = "";
+        public string LastError { get; private set; } = "";
+
+        public sealed class HidDeviceDiag
+        {
+            public string Path = "";
+            public ushort VendorId;
+            public ushort ProductId;
+            public string ProductName = "";
+            public ushort UsagePage;
+            public ushort Usage;
+            public ushort InputReportLength;
+            public ushort OutputReportLength;
+            public bool ProbeOk;
+            public int ProbeError;
+            public bool CapsOk;
+            public bool CanOpenReadWrite;
+            public int OpenRwError;
+            public bool IsMatch;
+            public string Note = "";
+        }
 
         // 输出报告偏移（依据 linux hid-playstation.c dualsense_output_report_usb）
         const int O_ID = 0, O_FLAG0 = 1, O_FLAG1 = 2;
@@ -41,51 +89,251 @@ namespace DS5WD
         const int O_AUDIO_CTL2 = 38;
         const int O_RED = 45, O_GREEN = 46, O_BLUE = 47;
 
-        /// <summary>找到并打开 DualSense 主 HID 集合（col01）。</summary>
-        public bool Open()
+        static bool IsSupportedDualSensePid(ushort pid) => pid == PID_DUALSENSE || pid == PID_DUALSENSE_EDGE;
+
+        /// <summary>枚举本机所有 Sony (VID=0x054C) HID 接口并返回详细诊断信息（不持有句柄）。</summary>
+        public static List<HidDeviceDiag> EnumerateSonyHidDiagnostics(bool testReadWrite = true)
         {
+            var list = new List<HidDeviceDiag>();
             Guid hidGuid;
             HidD_GetHidGuid(out hidGuid);
             IntPtr set = SetupDiGetClassDevs(ref hidGuid, IntPtr.Zero, IntPtr.Zero, 0x12);
+            if (set == IntPtr.Zero || set.ToInt64() == -1) return list;
 
-            var did = new SP_DEVICE_INTERFACE_DATA();
-            did.cbSize = Marshal.SizeOf(did);
-
-            for (int i = 0; SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hidGuid, i, ref did); i++)
+            try
             {
-                int req;
-                SetupDiGetDeviceInterfaceDetail(set, ref did, IntPtr.Zero, 0, out req, IntPtr.Zero);
-                if (req <= 0) continue;
+                var did = new SP_DEVICE_INTERFACE_DATA();
+                did.cbSize = Marshal.SizeOf(did);
 
-                IntPtr buf = Marshal.AllocHGlobal(req);
-                Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
-                try
+                for (int i = 0; SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hidGuid, i, ref did); i++)
                 {
-                    if (!SetupDiGetDeviceInterfaceDetail(set, ref did, buf, req, out req, IntPtr.Zero)) continue;
-                    string path = Marshal.PtrToStringUni((IntPtr)(buf.ToInt64() + 4));
+                    int req;
+                    SetupDiGetDeviceInterfaceDetail(set, ref did, IntPtr.Zero, 0, out req, IntPtr.Zero);
+                    if (req <= 0) continue;
 
-                    IntPtr probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                    if (probe.ToInt64() == -1) continue;
-                    var attr = new HIDD_ATTRIBUTES();
-                    attr.Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES));
-                    HidD_GetAttributes(probe, out attr);
-                    var sb = new StringBuilder(256);
-                    HidD_GetProductString(probe, sb, 512);
-                    CloseHandle(probe);
+                    IntPtr buf = Marshal.AllocHGlobal(req);
+                    Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
+                    try
+                    {
+                        if (!SetupDiGetDeviceInterfaceDetail(set, ref did, buf, req, out req, IntPtr.Zero)) continue;
+                        string path = Marshal.PtrToStringUni((IntPtr)(buf.ToInt64() + 4));
+                        if (string.IsNullOrEmpty(path)) continue;
 
-                    if (attr.VendorID != VID_SONY) continue;
-                    if (path.IndexOf("col01", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        bool pathLooksSony = path.IndexOf("054c", StringComparison.OrdinalIgnoreCase) >= 0;
+                        IntPtr probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                        int probeErr = Marshal.GetLastWin32Error();
+                        if (probe.ToInt64() == -1)
+                        {
+                            if (pathLooksSony)
+                            {
+                                list.Add(new HidDeviceDiag
+                                {
+                                    Path = path,
+                                    ProbeOk = false,
+                                    ProbeError = probeErr,
+                                    Note = $"属性探测打开失败 (Win32={probeErr})"
+                                });
+                            }
+                            continue;
+                        }
 
-                    _handle = CreateFile(path, 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                    if (_handle.ToInt64() == -1) continue;
+                        var attr = new HIDD_ATTRIBUTES();
+                        attr.Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES));
+                        bool gotAttr = HidD_GetAttributes(probe, out attr);
+                        if (!gotAttr || attr.VendorID != VID_SONY)
+                        {
+                            CloseHandle(probe);
+                            continue;
+                        }
 
-                    ProductId = attr.ProductID;
-                    ProductName = sb.ToString();
-                    return true;
+                        var sb = new StringBuilder(256);
+                        HidD_GetProductString(probe, sb, 512);
+
+                        var diag = new HidDeviceDiag
+                        {
+                            Path = path,
+                            VendorId = attr.VendorID,
+                            ProductId = attr.ProductID,
+                            ProductName = sb.ToString().Trim(),
+                            ProbeOk = true
+                        };
+
+                        IntPtr ppd;
+                        if (HidD_GetPreparsedData(probe, out ppd))
+                        {
+                            try
+                            {
+                                HIDP_CAPS caps;
+                                const int HIDP_STATUS_SUCCESS = 0x00110000;
+                                if (HidP_GetCaps(ppd, out caps) == HIDP_STATUS_SUCCESS)
+                                {
+                                    diag.CapsOk = true;
+                                    diag.UsagePage = caps.UsagePage;
+                                    diag.Usage = caps.Usage;
+                                    diag.InputReportLength = caps.InputReportByteLength;
+                                    diag.OutputReportLength = caps.OutputReportByteLength;
+                                }
+                            }
+                            finally { HidD_FreePreparsedData(ppd); }
+                        }
+                        CloseHandle(probe);
+
+                        if (!IsSupportedDualSensePid(diag.ProductId))
+                        {
+                            diag.Note = $"非 DualSense PID (0x{diag.ProductId:X4})";
+                        }
+                        else if (!diag.CapsOk)
+                        {
+                            diag.Note = "HidP_GetCaps 失败";
+                        }
+                        else if (diag.UsagePage != HID_USAGE_PAGE_GENERIC || diag.Usage != HID_USAGE_GAMEPAD)
+                        {
+                            diag.Note = $"非主手柄集合 (UsagePage=0x{diag.UsagePage:X4}, Usage=0x{diag.Usage:X4})";
+                        }
+                        else if (diag.OutputReportLength == 78)
+                        {
+                            diag.Note = "蓝牙 HID 模式 (OutLen=78)，请改用 USB 线直连以启用完整触觉与扬声器";
+                        }
+                        else if (diag.OutputReportLength != 64)
+                        {
+                            diag.Note = $"非常规输出报告长度 (OutLen={diag.OutputReportLength})";
+                        }
+                        else
+                        {
+                            diag.IsMatch = true;
+                            diag.Note = "匹配 USB DualSense 主接口";
+                        }
+
+                        if (testReadWrite && diag.IsMatch)
+                        {
+                            IntPtr rw = CreateFile(path, 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                            diag.OpenRwError = Marshal.GetLastWin32Error();
+                            if (rw.ToInt64() != -1)
+                            {
+                                diag.CanOpenReadWrite = true;
+                                CloseHandle(rw);
+                            }
+                            else
+                            {
+                                diag.Note += $"；但读写打开被拒 (Win32={diag.OpenRwError}，可能被独占占用)";
+                            }
+                        }
+
+                        list.Add(diag);
+                    }
+                    finally { Marshal.FreeHGlobal(buf); }
                 }
-                finally { Marshal.FreeHGlobal(buf); }
             }
-            return false;
+            finally { SetupDiDestroyDeviceInfoList(set); }
+
+            return list;
+        }
+
+        /// <summary>找到并打开 DualSense / DualSense Edge USB 主 HID 手柄集合（兼容单集合与多集合 col01）。</summary>
+        public bool Open()
+        {
+            LastError = "";
+            Guid hidGuid;
+            HidD_GetHidGuid(out hidGuid);
+            IntPtr set = SetupDiGetClassDevs(ref hidGuid, IntPtr.Zero, IntPtr.Zero, 0x12);
+            if (set == IntPtr.Zero || set.ToInt64() == -1)
+            {
+                LastError = $"SetupDiGetClassDevs 失败 (Win32={Marshal.GetLastWin32Error()})";
+                return false;
+            }
+
+            try
+            {
+                var did = new SP_DEVICE_INTERFACE_DATA();
+                did.cbSize = Marshal.SizeOf(did);
+                int sonySeen = 0;
+                int btSeen = 0;
+                int openDeniedErr = 0;
+
+                for (int i = 0; SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hidGuid, i, ref did); i++)
+                {
+                    int req;
+                    SetupDiGetDeviceInterfaceDetail(set, ref did, IntPtr.Zero, 0, out req, IntPtr.Zero);
+                    if (req <= 0) continue;
+
+                    IntPtr buf = Marshal.AllocHGlobal(req);
+                    Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
+                    try
+                    {
+                        if (!SetupDiGetDeviceInterfaceDetail(set, ref did, buf, req, out req, IntPtr.Zero)) continue;
+                        string path = Marshal.PtrToStringUni((IntPtr)(buf.ToInt64() + 4));
+                        if (string.IsNullOrEmpty(path)) continue;
+
+                        IntPtr probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                        if (probe.ToInt64() == -1) continue;
+
+                        var attr = new HIDD_ATTRIBUTES();
+                        attr.Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES));
+                        bool gotAttr = HidD_GetAttributes(probe, out attr);
+
+                        bool isGamepadUsb = false;
+                        var sb = new StringBuilder(256);
+                        if (gotAttr && attr.VendorID == VID_SONY)
+                        {
+                            sonySeen++;
+                            if (IsSupportedDualSensePid(attr.ProductID))
+                            {
+                                HidD_GetProductString(probe, sb, 512);
+                                IntPtr ppd;
+                                if (HidD_GetPreparsedData(probe, out ppd))
+                                {
+                                    try
+                                    {
+                                        HIDP_CAPS caps;
+                                        const int HIDP_STATUS_SUCCESS = 0x00110000;
+                                        if (HidP_GetCaps(ppd, out caps) == HIDP_STATUS_SUCCESS
+                                            && caps.UsagePage == HID_USAGE_PAGE_GENERIC
+                                            && caps.Usage == HID_USAGE_GAMEPAD)
+                                        {
+                                            if (caps.OutputReportByteLength == 64)
+                                                isGamepadUsb = true;
+                                            else if (caps.OutputReportByteLength == 78)
+                                                btSeen++;
+                                        }
+                                    }
+                                    finally { HidD_FreePreparsedData(ppd); }
+                                }
+                            }
+                        }
+                        CloseHandle(probe);
+
+                        if (!isGamepadUsb) continue;
+
+                        _handle = CreateFile(path, 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                        if (_handle.ToInt64() == -1)
+                        {
+                            openDeniedErr = Marshal.GetLastWin32Error();
+                            continue;
+                        }
+
+                        ProductId = attr.ProductID;
+                        string name = sb.ToString().Trim();
+                        ProductName = !string.IsNullOrEmpty(name)
+                            ? name
+                            : (attr.ProductID == PID_DUALSENSE_EDGE
+                                ? "DualSense Edge Wireless Controller"
+                                : "DualSense Wireless Controller");
+                        return true;
+                    }
+                    finally { Marshal.FreeHGlobal(buf); }
+                }
+
+                if (openDeniedErr != 0)
+                    LastError = $"找到 USB DualSense 但读写打开失败 (Win32={openDeniedErr}，可能被 DSX/HidHide/Steam 独占)";
+                else if (btSeen > 0)
+                    LastError = "检测到 DualSense 处于蓝牙模式 (OutLen=78)，当前需要 USB 有线直连";
+                else if (sonySeen > 0)
+                    LastError = $"发现 {sonySeen} 个 Sony HID 接口，但未匹配到 USB DualSense 主手柄接口";
+                else
+                    LastError = "未在系统 HID 列表中发现任何 Sony (VID=0x054C) 设备";
+                return false;
+            }
+            finally { SetupDiDestroyDeviceInfoList(set); }
         }
 
         /// <summary>读取一个输入报告（阻塞）。返回 false 表示设备断开。</summary>
