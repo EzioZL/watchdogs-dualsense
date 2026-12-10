@@ -1,0 +1,1344 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using DS5WD;
+using Forms = System.Windows.Forms;
+using MediaColor = System.Windows.Media.Color;
+using MediaBrush = System.Windows.Media.SolidColorBrush;
+
+namespace WatchDogsDS5
+{
+    public partial class MainWindow : Window
+    {
+        readonly string _appDir;
+        readonly string _configPath;
+        readonly string _engineExePath;
+        readonly string _gameFilesDir;
+
+        Config _cfg;
+        bool _suppressEvents = true;
+        bool _isExiting;
+        bool _hardwareBusy;
+        string _idleLightMode = "breath";
+        string _lastDetectedPadName = "";
+        bool _lastPadConnected;
+        int _hidProbeTicks;
+        double _breathPhase;
+
+        Process _engineProc;
+        readonly DispatcherTimer _pollTimer;
+        readonly DispatcherTimer _animTimer;
+        readonly DispatcherTimer _saveDebounceTimer;
+        readonly DispatcherTimer _toastTimer;
+
+        Forms.NotifyIcon _trayIcon;
+        Forms.ToolStripMenuItem _trayToggleItem;
+        Forms.ToolStripMenuItem _trayOpenItem;
+        Forms.ToolStripMenuItem _trayExitItem;
+
+        static readonly WeaponArchetype[] AllArchetypes = new[]
+        {
+            WeaponArchetype.LightPistol,
+            WeaponArchetype.HeavyPistol,
+            WeaponArchetype.Smg,
+            WeaponArchetype.AssaultRifle,
+            WeaponArchetype.Lmg,
+            WeaponArchetype.Shotgun,
+            WeaponArchetype.PrecisionSniper,
+            WeaponArchetype.HeavyOrdnance
+        };
+
+        public MainWindow()
+        {
+            InitializeComponent();
+
+            _appDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+            _configPath = Path.Combine(_appDir, "config.ini");
+            _engineExePath = Path.Combine(_appDir, "core", "DS5Engine.exe");
+            _gameFilesDir = Path.Combine(_appDir, "game_files");
+
+            _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+            _saveDebounceTimer.Tick += (_, __) => { _saveDebounceTimer.Stop(); SaveConfig(showToast: true); };
+
+            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
+            _toastTimer.Tick += (_, __) => { _toastTimer.Stop(); ToastBorder.Visibility = Visibility.Collapsed; };
+
+            _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
+            _pollTimer.Tick += PollTimer_Tick;
+
+            _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
+            _animTimer.Tick += AnimTimer_Tick;
+
+            InitTrayIcon();
+            LoadConfigAndPopulateUi();
+            ApplyLanguage();
+            RefreshPluginStatus();
+            AttachExistingEngineIfAny();
+
+            Loaded += MainWindow_Loaded;
+            Closing += MainWindow_Closing;
+        }
+
+        // ══════════════════ LIFECYCLE & TRAY ══════════════════
+
+        async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            _pollTimer.Start();
+            _animTimer.Start();
+            PollTimer_Tick(null, EventArgs.Empty);
+
+            var cmdArgs = Environment.GetCommandLineArgs();
+            int langIdx = Array.IndexOf(cmdArgs, "--lang");
+            if (langIdx >= 0 && langIdx + 1 < cmdArgs.Length)
+            {
+                Strings.Lang = cmdArgs[langIdx + 1].Equals("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
+                ApplyLanguage();
+            }
+            int snapIdx = Array.IndexOf(cmdArgs, "--snap");
+            if (snapIdx >= 0 && snapIdx + 1 < cmdArgs.Length)
+            {
+                await RenderAllPagesToAsync(cmdArgs[snapIdx + 1]);
+                _isExiting = true;
+                Close();
+                return;
+            }
+
+            if (ChkAutoStart.IsChecked == true && !IsEngineRunning())
+            {
+                StartEngine(silentToast: false);
+            }
+        }
+
+        async Task RenderAllPagesToAsync(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            await Task.Delay(500); // allow async HID probe & layout settle
+            RadioButton[] navs = { NavDash, NavTriggers, NavAudio, NavTouchpad, NavSetup };
+            string[] names = { "01_dash.png", "02_triggers.png", "03_audio.png", "04_touchpad.png", "05_setup.png" };
+            for (int i = 0; i < navs.Length; i++)
+            {
+                navs[i].IsChecked = true;
+                UpdateLayout();
+                await Task.Delay(120);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    (int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(this);
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                using var fs = File.Create(Path.Combine(outDir, names[i]));
+                enc.Save(fs);
+            }
+        }
+
+        void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (!_isExiting && ChkMinTray.IsChecked == true)
+            {
+                e.Cancel = true;
+                Hide();
+                return;
+            }
+
+            _pollTimer.Stop();
+            _animTimer.Stop();
+            StopEngine(showToast: false);
+            try
+            {
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Dispose();
+                }
+            }
+            catch { }
+        }
+
+        void InitTrayIcon()
+        {
+            try
+            {
+                using var bmp = new Bitmap(32, 32);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(System.Drawing.Color.Transparent);
+                    using var bgBrush = new System.Drawing.Drawing2D.LinearGradientBrush(
+                        new Rectangle(2, 2, 28, 28),
+                        System.Drawing.Color.FromArgb(0, 212, 255),
+                        System.Drawing.Color.FromArgb(37, 99, 235),
+                        45f);
+                    g.FillEllipse(bgBrush, 2, 2, 28, 28);
+                    using var pen = new System.Drawing.Pen(System.Drawing.Color.White, 2.4f);
+                    g.DrawArc(pen, 8, 9, 16, 14, 190, 160);
+                    g.FillEllipse(System.Drawing.Brushes.White, 10, 15, 4, 4);
+                    g.FillEllipse(System.Drawing.Brushes.White, 18, 15, 4, 4);
+                }
+
+                var hIcon = bmp.GetHicon();
+                _trayIcon = new Forms.NotifyIcon
+                {
+                    Icon = System.Drawing.Icon.FromHandle(hIcon),
+                    Text = "Watch Dogs 1 · DualSense Hub",
+                    Visible = true
+                };
+
+                var menu = new Forms.ContextMenuStrip();
+                _trayOpenItem = new Forms.ToolStripMenuItem("打开控制中心", null, (_, __) => RestoreFromTray());
+                _trayToggleItem = new Forms.ToolStripMenuItem("启动驱动", null, (_, __) => Dispatcher.Invoke(() => ToggleEngine()));
+                _trayExitItem = new Forms.ToolStripMenuItem("彻底退出", null, (_, __) => Dispatcher.Invoke(ForceExit));
+                menu.Items.Add(_trayOpenItem);
+                menu.Items.Add(_trayToggleItem);
+                menu.Items.Add(new Forms.ToolStripSeparator());
+                menu.Items.Add(_trayExitItem);
+
+                _trayIcon.ContextMenuStrip = menu;
+                _trayIcon.DoubleClick += (_, __) => Dispatcher.Invoke(RestoreFromTray);
+            }
+            catch { }
+        }
+
+        void RestoreFromTray()
+        {
+            Show();
+            WindowState = WindowState.Normal;
+            Activate();
+        }
+
+        void ForceExit()
+        {
+            _isExiting = true;
+            Close();
+        }
+
+        // ══════════════════ TITLEBAR & NAVIGATION ══════════════════
+
+        void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton == MouseButton.Left)
+                DragMove();
+        }
+
+        void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        void BtnLang_Click(object sender, RoutedEventArgs e)
+        {
+            Strings.Lang = Strings.IsEn ? "zh" : "en";
+            ApplyLanguage();
+            SaveConfig(showToast: false);
+        }
+
+        void Nav_Checked(object sender, RoutedEventArgs e)
+        {
+            if (PageDash == null) return;
+            if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int idx))
+            {
+                PageDash.Visibility = idx == 0 ? Visibility.Visible : Visibility.Collapsed;
+                PageTriggers.Visibility = idx == 1 ? Visibility.Visible : Visibility.Collapsed;
+                PageAudio.Visibility = idx == 2 ? Visibility.Visible : Visibility.Collapsed;
+                PageTouchpad.Visibility = idx == 3 ? Visibility.Visible : Visibility.Collapsed;
+                PageSetup.Visibility = idx == 4 ? Visibility.Visible : Visibility.Collapsed;
+                MainScroll?.ScrollToTop();
+                if (idx == 4) RefreshPluginStatus();
+            }
+        }
+
+        void BtnQuickInstallNav_Click(object sender, RoutedEventArgs e)
+        {
+            NavSetup.IsChecked = true;
+        }
+
+        // ══════════════════ CONFIG LOAD / SAVE ══════════════════
+
+        void LoadConfigAndPopulateUi()
+        {
+            _suppressEvents = true;
+            _cfg = Config.Load(_configPath);
+
+            string lang = _cfg.GetString("UI", "Lang", "zh");
+            Strings.Lang = lang.Equals("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
+
+            // Quick switches
+            ChkVirtualPad.IsChecked = _cfg.GetBool("General", "VirtualPad", true);
+            ChkVoiceRouter.IsChecked = _cfg.GetBool("Speaker", "VoiceRadioFilter", true);
+            ChkAutoStart.IsChecked = _cfg.GetBool("UI", "AutoStartEngine", false);
+            ChkMinTray.IsChecked = _cfg.GetBool("UI", "MinimizeToTray", true);
+
+            // Triggers & Haptics
+            SldTrStr.Value = Clamp(_cfg.GetFloat("Triggers", "Strength", 1.0f), 0.5, 1.5);
+            SldTrAim.Value = Clamp(_cfg.GetInt("Triggers", "AimForce", 85), 30, 180);
+            SldHaInt.Value = Clamp(_cfg.GetFloat("Haptics", "Intensity", 1.0f), 0.3, 2.0);
+            SldHaNoise.Value = Clamp(_cfg.GetFloat("Haptics", "NoiseFloor", 0.06f), 0.01, 0.25);
+            ChkGyro.IsChecked = _cfg.GetBool("Gyro", "AimEnabled", false);
+            SldGyroSens.Value = Clamp(_cfg.GetFloat("Gyro", "Sensitivity", 1.0f), 0.3, 3.0);
+
+            // Speaker & Lightbar
+            ChkSpEn.IsChecked = _cfg.GetBool("Speaker", "Enabled", true);
+            SldSpVol.Value = Clamp(_cfg.GetInt("Speaker", "Volume", 100), 0, 255);
+            SldSpGain.Value = Clamp(_cfg.GetFloat("Speaker", "Gain", 1.0f), 0.2, 1.5);
+            ChkMicLure.IsChecked = _cfg.GetBool("Microphone", "VoiceLure", true);
+            _idleLightMode = _cfg.GetString("Lightbar", "IdleEffect", "breath").ToLowerInvariant();
+            if (_idleLightMode != "breath" && _idleLightMode != "static" && _idleLightMode != "off")
+                _idleLightMode = "breath";
+            SldLbDepth.Value = Clamp(_cfg.GetFloat("Lightbar", "BreathDepth", 0.45f), 0.05, 0.50);
+
+            // Touchpad
+            ChkTpEn.IsChecked = _cfg.GetBool("Touchpad", "Enabled", true);
+            SldTpDead.Value = Clamp(_cfg.GetInt("Touchpad", "DeadZone", 140), 60, 300);
+
+            // Game Dir (auto-detect if missing or invalid)
+            string savedDir = _cfg.GetString("UI", "GameDir", "");
+            if (!IsValidGameDir(savedDir))
+                savedDir = AutoDetectWatchDogsDir() ?? savedDir;
+            TxtGamePath.Text = savedDir;
+
+            UpdateSliderReadouts();
+            UpdateLbModeButtons();
+            _suppressEvents = false;
+        }
+
+        void SaveConfig(bool showToast)
+        {
+            try
+            {
+                var ic = CultureInfo.InvariantCulture;
+                var prev = Config.Load(_configPath);
+
+                int verbose = prev.GetInt("General", "Verbose", 1);
+                int forceStandalone = prev.GetInt("General", "ForceStandalone", 0);
+                int minPulseGap = prev.GetInt("Haptics", "MinPulseGapMs", 40);
+                int writeInterval = prev.GetInt("Lightbar", "WriteIntervalMs", 50);
+                int aimTakeUp = prev.GetInt("Triggers", "AimTakeUp", 40);
+                int aimBreak = prev.GetInt("Triggers", "AimBreak", 100);
+                float micThresh = prev.GetFloat("Microphone", "Threshold", 0.24f);
+
+                string kProf = prev.GetString("Touchpad", "KeyProfiler", "Tab");
+                string kCrouch = prev.GetString("Touchpad", "KeyCrouch", "C");
+                string kInter = prev.GetString("Touchpad", "KeyInteract", "E");
+                string kMap = prev.GetString("Touchpad", "KeyMap", "M");
+                string kWp = prev.GetString("Touchpad", "KeyWeaponPrev", "1");
+                string kWn = prev.GetString("Touchpad", "KeyWeaponNext", "2");
+                string kCam = prev.GetString("Touchpad", "KeyCamera", "C");
+                string kHorn = prev.GetString("Touchpad", "KeyHorn", "F");
+                string kRp = prev.GetString("Touchpad", "KeyRadioPrev", "1");
+                string kRn = prev.GetString("Touchpad", "KeyRadioNext", "2");
+
+                var sb = new StringBuilder();
+                sb.AppendLine("; 看门狗 1 × DualSense (PS5) 适配配置文件 / Watch Dogs 1 x DualSense Config");
+                sb.AppendLine("; 由 WatchDogs_DS5 控制中心自动维护，可手动微调 / Managed by WatchDogs_DS5 Hub");
+                sb.AppendLine();
+                sb.AppendLine("[General]");
+                sb.AppendLine($"Verbose={verbose}");
+                sb.AppendLine($"ForceStandalone={forceStandalone}");
+                sb.AppendLine($"VirtualPad={(ChkVirtualPad.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine();
+                sb.AppendLine("[Haptics]");
+                sb.AppendLine($"Intensity={SldHaInt.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"NoiseFloor={SldHaNoise.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"MinPulseGapMs={minPulseGap}");
+                sb.AppendLine();
+                sb.AppendLine("[Speaker]");
+                sb.AppendLine($"Enabled={(ChkSpEn.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"Volume={(int)Math.Round(SldSpVol.Value)}");
+                sb.AppendLine($"Gain={SldSpGain.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"VoiceRadioFilter={(ChkVoiceRouter.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine();
+                sb.AppendLine("[Lightbar]");
+                sb.AppendLine($"IdleEffect={_idleLightMode}");
+                sb.AppendLine($"BreathDepth={SldLbDepth.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"WriteIntervalMs={writeInterval}");
+                sb.AppendLine();
+                sb.AppendLine("[Triggers]");
+                sb.AppendLine($"Strength={SldTrStr.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"AimTakeUp={aimTakeUp}");
+                sb.AppendLine($"AimBreak={aimBreak}");
+                sb.AppendLine($"AimForce={(int)Math.Round(SldTrAim.Value)}");
+                sb.AppendLine();
+                sb.AppendLine("[Microphone]");
+                sb.AppendLine($"VoiceLure={(ChkMicLure.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"Threshold={micThresh.ToString("0.00", ic)}");
+                sb.AppendLine();
+                sb.AppendLine("[Gyro]");
+                sb.AppendLine($"AimEnabled={(ChkGyro.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"Sensitivity={SldGyroSens.Value.ToString("0.00", ic)}");
+                sb.AppendLine();
+                sb.AppendLine("[Touchpad]");
+                sb.AppendLine($"Enabled={(ChkTpEn.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"DeadZone={(int)Math.Round(SldTpDead.Value)}");
+                sb.AppendLine($"KeyProfiler={kProf}");
+                sb.AppendLine($"KeyCrouch={kCrouch}");
+                sb.AppendLine($"KeyInteract={kInter}");
+                sb.AppendLine($"KeyMap={kMap}");
+                sb.AppendLine($"KeyWeaponPrev={kWp}");
+                sb.AppendLine($"KeyWeaponNext={kWn}");
+                sb.AppendLine($"KeyCamera={kCam}");
+                sb.AppendLine($"KeyHorn={kHorn}");
+                sb.AppendLine($"KeyRadioPrev={kRp}");
+                sb.AppendLine($"KeyRadioNext={kRn}");
+                sb.AppendLine();
+                sb.AppendLine("[UI]");
+                sb.AppendLine($"Lang={Strings.Lang}");
+                sb.AppendLine($"AutoStartEngine={(ChkAutoStart.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"MinimizeToTray={(ChkMinTray.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"GameDir={TxtGamePath.Text.Trim()}");
+
+                File.WriteAllText(_configPath, sb.ToString(), new UTF8Encoding(false));
+                if (showToast) ShowToast(Strings.T("msg.saved"));
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Save Error: " + ex.Message, isError: true);
+            }
+        }
+
+        void SettingChanged(object sender, RoutedEventArgs e)
+        {
+            if (_suppressEvents) return;
+            SaveConfig(showToast: true);
+        }
+
+        void SliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!IsInitialized || _suppressEvents) return;
+            UpdateSliderReadouts();
+            _saveDebounceTimer.Stop();
+            _saveDebounceTimer.Start();
+        }
+
+        void UpdateSliderReadouts()
+        {
+            if (!IsInitialized || ValTpDead == null) return;
+            var ic = CultureInfo.InvariantCulture;
+            ValTrStr.Text = SldTrStr.Value.ToString("0.00", ic) + "x";
+            ValTrAim.Text = ((int)Math.Round(SldTrAim.Value)).ToString(ic);
+            ValHaInt.Text = SldHaInt.Value.ToString("0.00", ic) + "x";
+            ValHaNoise.Text = SldHaNoise.Value.ToString("0.00", ic);
+            ValGyroSens.Text = SldGyroSens.Value.ToString("0.00", ic) + "x";
+            ValSpVol.Text = ((int)Math.Round(SldSpVol.Value)).ToString(ic);
+            ValSpGain.Text = SldSpGain.Value.ToString("0.00", ic) + "x";
+            ValLbDepth.Text = SldLbDepth.Value.ToString("0.00", ic);
+            ValTpDead.Text = ((int)Math.Round(SldTpDead.Value)).ToString(ic) + " px";
+        }
+
+        void BtnLbMode_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string mode)
+            {
+                _idleLightMode = mode;
+                UpdateLbModeButtons();
+                if (!_suppressEvents) SaveConfig(showToast: true);
+            }
+        }
+
+        void UpdateLbModeButtons()
+        {
+            var activeBg = new MediaBrush(MediaColor.FromRgb(0x1D, 0x35, 0x57));
+            var activeBd = (MediaBrush)FindResource("CyanBrush");
+            var idleBg = new MediaBrush(MediaColor.FromRgb(0x1B, 0x26, 0x3B));
+            var idleBd = new MediaBrush(MediaColor.FromRgb(0x2A, 0x3B, 0x59));
+
+            void StyleBtn(Button b, bool on)
+            {
+                b.Background = on ? activeBg : idleBg;
+                b.BorderBrush = on ? activeBd : idleBd;
+            }
+            StyleBtn(BtnLbBreath, _idleLightMode == "breath");
+            StyleBtn(BtnLbStatic, _idleLightMode == "static");
+            StyleBtn(BtnLbOff, _idleLightMode == "off");
+        }
+
+        // ══════════════════ ENGINE PROCESS HOST ══════════════════
+
+        bool IsEngineRunning()
+        {
+            try
+            {
+                if (_engineProc != null && !_engineProc.HasExited) return true;
+                return Process.GetProcessesByName("DS5Engine").Length > 0;
+            }
+            catch { return false; }
+        }
+
+        void AttachExistingEngineIfAny()
+        {
+            try
+            {
+                var procs = Process.GetProcessesByName("DS5Engine");
+                if (procs.Length > 0) _engineProc = procs[0];
+            }
+            catch { }
+            UpdateEngineStatusUi();
+        }
+
+        void BtnStartStop_Click(object sender, RoutedEventArgs e) => ToggleEngine();
+
+        void ToggleEngine()
+        {
+            if (IsEngineRunning()) StopEngine(showToast: true);
+            else StartEngine(silentToast: false);
+        }
+
+        void StartEngine(bool silentToast)
+        {
+            if (IsEngineRunning()) { UpdateEngineStatusUi(); return; }
+
+            if (!File.Exists(_engineExePath))
+            {
+                ShowToast(Strings.T("msg.noengine"), isError: true);
+                return;
+            }
+
+            SaveConfig(showToast: false);
+
+            var args = new StringBuilder();
+            args.Append($"--config \"{_configPath}\"");
+            string gameDir = TxtGamePath.Text.Trim();
+            if (IsValidGameDir(gameDir))
+            {
+                string stateFile = Path.Combine(gameDir, "data_win64", "logs", "ds5_state.txt");
+                args.Append($" --state \"{stateFile}\"");
+            }
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = _engineExePath,
+                    Arguments = args.ToString(),
+                    WorkingDirectory = Path.GetDirectoryName(_engineExePath) ?? _appDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                _engineProc = Process.Start(psi);
+                UpdateEngineStatusUi();
+                if (!silentToast) ShowToast(Strings.T("msg.started"));
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Start Error: " + ex.Message, isError: true);
+            }
+        }
+
+        void StopEngine(bool showToast)
+        {
+            try
+            {
+                if (_engineProc != null && !_engineProc.HasExited)
+                {
+                    _engineProc.Kill(entireProcessTree: true);
+                    _engineProc.WaitForExit(1500);
+                }
+            }
+            catch { }
+            _engineProc = null;
+
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("DS5Engine"))
+                {
+                    try { p.Kill(); } catch { }
+                }
+            }
+            catch { }
+
+            // Cleanly release DualSense triggers on engine stop
+            try
+            {
+                using var hid = new DualSenseHid();
+                if (hid.Open())
+                {
+                    hid.ResetEffects();
+                    hid.SetLightbarAndPlayerLeds(0, 120, 210, 0, 0x04);
+                }
+            }
+            catch { }
+
+            UpdateEngineStatusUi();
+            if (showToast) ShowToast(Strings.T("msg.stopped"));
+        }
+
+        void UpdateEngineStatusUi()
+        {
+            bool running = IsEngineRunning();
+
+            if (running)
+            {
+                EnginePillDot.Fill = (MediaBrush)FindResource("GreenBrush");
+                EnginePillBorder.BorderBrush = new MediaBrush(MediaColor.FromRgb(0x10, 0xB9, 0x81));
+                TxtEnginePill.Text = Strings.T("pill.running");
+                TxtEnginePill.Foreground = (MediaBrush)FindResource("TextMain");
+
+                BtnStartStop.Content = Strings.T("btn.stop");
+                BtnStartStop.Background = (System.Windows.Media.Brush)FindResource("StopBtnGrad");
+            }
+            else
+            {
+                EnginePillDot.Fill = (MediaBrush)FindResource("TextMuted");
+                EnginePillBorder.BorderBrush = new MediaBrush(MediaColor.FromRgb(0x25, 0x35, 0x4E));
+                TxtEnginePill.Text = Strings.T("pill.stopped");
+                TxtEnginePill.Foreground = (MediaBrush)FindResource("TextSub");
+
+                BtnStartStop.Content = Strings.T("btn.start");
+                BtnStartStop.Background = (System.Windows.Media.Brush)FindResource("PrimaryBtnGrad");
+            }
+
+            if (_trayToggleItem != null)
+                _trayToggleItem.Text = running ? Strings.T("btn.stop") : Strings.T("btn.start");
+        }
+
+        // ══════════════════ LIVE POLLING & HERO ANIMATION ══════════════════
+
+        void PollTimer_Tick(object sender, EventArgs e)
+        {
+            bool running = IsEngineRunning();
+            UpdateEngineStatusUi();
+
+            // 1. Controller detection (NEVER open HID while DS5Engine is running!)
+            if (running)
+            {
+                HeroDevDot.Fill = (MediaBrush)FindResource("GreenBrush");
+                TxtDevBadge.Text = string.IsNullOrEmpty(_lastDetectedPadName)
+                    ? (Strings.IsEn ? "DualSense Active (USB)" : "DualSense 已接管运行中")
+                    : $"{_lastDetectedPadName} · USB";
+                TxtHeroTitle.Text = string.IsNullOrEmpty(_lastDetectedPadName)
+                    ? "DualSense Wireless Controller"
+                    : _lastDetectedPadName;
+            }
+            else if (!_hardwareBusy)
+            {
+                _hidProbeTicks++;
+                if (_hidProbeTicks == 1 || _hidProbeTicks % 2 == 0)
+                {
+                    ProbeControllerNonBlocking();
+                }
+            }
+
+            // 2. Live Watch Dogs 1 process & Lua ds5_state.txt status
+            UpdateGameTelemetryUi();
+        }
+
+        async void ProbeControllerNonBlocking()
+        {
+            var (ok, name) = await Task.Run(() =>
+            {
+                try
+                {
+                    using var hid = new DualSenseHid();
+                    if (hid.Open())
+                        return (true, string.IsNullOrWhiteSpace(hid.ProductName) ? "DualSense Controller" : hid.ProductName);
+                }
+                catch { }
+                return (false, "");
+            });
+
+            if (IsEngineRunning()) return;
+            _lastPadConnected = ok;
+            if (ok)
+            {
+                _lastDetectedPadName = name;
+                HeroDevDot.Fill = (MediaBrush)FindResource("CyanBrush");
+                TxtDevBadge.Text = Strings.IsEn ? "USB Connected · Ready" : "USB 直连就绪";
+                TxtHeroTitle.Text = name;
+            }
+            else
+            {
+                HeroDevDot.Fill = (MediaBrush)FindResource("AmberBrush");
+                TxtDevBadge.Text = Strings.T("dev.none");
+                TxtHeroTitle.Text = "DualSense Wireless Controller";
+            }
+        }
+
+        void UpdateGameTelemetryUi()
+        {
+            bool gameAlive = false;
+            try { gameAlive = Process.GetProcessesByName("watch_dogs").Length > 0; } catch { }
+
+            string gameDir = TxtGamePath.Text.Trim();
+            string statePath = IsValidGameDir(gameDir)
+                ? Path.Combine(gameDir, "data_win64", "logs", "ds5_state.txt")
+                : "";
+
+            if (!gameAlive)
+            {
+                GameStateDot.Fill = (MediaBrush)FindResource("TextMuted");
+                TxtGameState.Text = Strings.T("game.wait");
+                TxtGameDetail.Text = IsEngineRunning() ? "Engine Standby · Watch Dogs 1" : "Idle";
+                DotLua.Fill = (MediaBrush)FindResource("AmberBrush");
+                return;
+            }
+
+            GameStateDot.Fill = (MediaBrush)FindResource("GreenBrush");
+            if (!string.IsNullOrEmpty(statePath) && File.Exists(statePath))
+            {
+                try
+                {
+                    var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(statePath);
+                    if (age.TotalSeconds < 6)
+                    {
+                        var bridge = new GameStateBridge(statePath);
+                        var st = bridge.Poll();
+                        DotLua.Fill = (MediaBrush)FindResource("GreenBrush");
+
+                        if (st.InVehicle)
+                        {
+                            string veh = string.IsNullOrEmpty(st.VehicleName) ? "Car" : st.VehicleName;
+                            TxtGameState.Text = Strings.T("game.veh", veh);
+                        }
+                        else
+                        {
+                            TxtGameState.Text = Strings.T("game.foot");
+                        }
+
+                        var detail = new List<string>();
+                        if (st.FelonyLevel > 0) detail.Add(Strings.T("game.wanted", st.FelonyLevel));
+                        if (!string.IsNullOrEmpty(st.CurrentWeapon)) detail.Add(WeaponProfiles.DisplayName(st.CurrentWeapon, Strings.IsEn));
+                        detail.Add($"HP {(int)st.HealthPercent}%");
+                        TxtGameDetail.Text = string.Join(" · ", detail);
+                        return;
+                    }
+                }
+                catch { }
+            }
+
+            TxtGameState.Text = Strings.IsEn ? "Watch Dogs 1 Running" : "Watch Dogs 1 运行中";
+            TxtGameDetail.Text = "Standalone / Loading…";
+        }
+
+        void AnimTimer_Tick(object sender, EventArgs e)
+        {
+            if (_hardwareBusy) return;
+            _breathPhase += 0.08;
+            double b = 0.55 + 0.45 * Math.Sin(_breathPhase);
+            if (_idleLightMode == "static") b = 0.92;
+            else if (_idleLightMode == "off") b = 0.12;
+
+            DsLightLeftGlow.Opacity = b * 0.85;
+            DsLightRightGlow.Opacity = b * 0.85;
+            DsAura.Opacity = b * 0.28;
+        }
+
+        void SetHeroLightbarColor(MediaColor color)
+        {
+            var brush = new MediaBrush(color);
+            DsLightLeft.Stroke = brush;
+            DsLightRight.Stroke = brush;
+            DsLightLeftGlow.Stroke = brush;
+            DsLightRightGlow.Stroke = brush;
+            DsAura.Fill = brush;
+        }
+
+        // ══════════════════ LIVE HARDWARE PREVIEWS ══════════════════
+
+        bool EnsureCanPreviewHardware()
+        {
+            if (IsEngineRunning())
+            {
+                ShowToast(Strings.T("tr.pausehint"), isError: false);
+                return false;
+            }
+            if (_hardwareBusy) return false;
+            return true;
+        }
+
+        void CmbWeapon_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateTriggerTravelBar();
+        }
+
+        void UpdateTriggerTravelBar()
+        {
+            int idx = CmbWeapon.SelectedIndex;
+            if (idx < 0 || idx >= AllArchetypes.Length) idx = 0;
+            var p = WeaponProfiles.ForArchetype(AllArchetypes[idx]);
+
+            double takeUp = Math.Max(5, p.TakeUp / 238.0 * 100.0);
+            double resist = p.FullAuto
+                ? Math.Max(22, (160 - p.TakeUp) / 238.0 * 100.0)
+                : Math.Max(10, (p.Break - p.TakeUp) / 238.0 * 100.0);
+            double after = Math.Max(5, 100.0 - takeUp - resist);
+
+            ColFreeTravel.Width = new GridLength(takeUp, GridUnitType.Star);
+            ColResistZone.Width = new GridLength(resist, GridUnitType.Star);
+            ColAfterBreak.Width = new GridLength(after, GridUnitType.Star);
+
+            TxtWeaponSpec.Text = p.FullAuto
+                ? (Strings.IsEn ? $"Full-Auto · {p.BuzzFreq}Hz Kick · L2 {p.AimForce}" : $"全自动连发 · {p.BuzzFreq}Hz 反推 · L2阻尼 {p.AimForce}")
+                : (Strings.IsEn ? $"TakeUp {p.TakeUp} · Break {p.Break} · Force {p.Force}" : $"行程 {p.TakeUp}→{p.Break} · 墙力 {p.Force} · L2 {p.AimForce}");
+        }
+
+        async void BtnTryTrigger_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureCanPreviewHardware()) return;
+            int idx = Math.Max(0, Math.Min(AllArchetypes.Length - 1, CmbWeapon.SelectedIndex));
+            var arch = AllArchetypes[idx];
+            float str = (float)SldTrStr.Value;
+            byte aimF = (byte)Math.Round(SldTrAim.Value);
+
+            _hardwareBusy = true;
+            BtnTryTrigger.IsEnabled = false;
+            ShowToast(Strings.IsEn ? "Pull L2 / R2 now (4s preview)…" : "请立即扣动 L2 / R2 感受扳机（4 秒预览）…");
+
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    TriggerProfile.Intensity = str;
+                    AimTrigger.Force = aimF;
+                    var prof = WeaponProfiles.ForArchetype(arch);
+                    using var hid = new DualSenseHid();
+                    if (!hid.Open()) return;
+                    hid.SetBothTriggers(prof.Build(), AimTrigger.BuildForWeapon(prof, true), force: true);
+                    await Task.Delay(4000);
+                    hid.ResetEffects();
+                }
+                catch { }
+            });
+
+            BtnTryTrigger.IsEnabled = true;
+            _hardwareBusy = false;
+        }
+
+        async void BtnHapticTest_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureCanPreviewHardware()) return;
+            if (sender is not Button btn || btn.Tag is not string kind) return;
+
+            float intensity = (float)SldHaInt.Value;
+            _hardwareBusy = true;
+
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    using var hid = new DualSenseHid();
+                    if (hid.Open()) hid.ReleaseRumbleToAudioHaptics();
+
+                    using var eng = new HapticEngine();
+                    if (!eng.Open(preferExclusive: false)) return;
+
+                    switch (kind)
+                    {
+                        case "pistol":
+                            eng.Impulse(0.55f * intensity, 0.85f * intensity, 28, 108f, 0.65f);
+                            await Task.Delay(55);
+                            eng.Impulse(0.25f * intensity, 0.35f * intensity, 18, 280f, 0.85f);
+                            await Task.Delay(260);
+                            break;
+                        case "ak":
+                            for (int i = 0; i < 4; i++)
+                            {
+                                eng.Impulse(0.68f * intensity, 0.96f * intensity, 34, 96f, 0.60f);
+                                eng.VibrateSweep(0.42f * intensity, 0.72f * intensity, 54, 110f, 54f, 0.25f);
+                                await Task.Delay(105);
+                            }
+                            await Task.Delay(200);
+                            break;
+                        case "sniper":
+                            eng.Impulse(0.95f * intensity, 1.00f * intensity, 48, 78f, 0.55f);
+                            eng.VibrateSweep(0.85f * intensity, 1.00f * intensity, 130, 92f, 44f, 0.30f);
+                            await Task.Delay(320);
+                            break;
+                        case "melee":
+                            eng.Impulse(0.92f * intensity, 1.00f * intensity, 38, 125f, 0.65f);
+                            eng.VibrateSweep(0.92f * intensity, 1.00f * intensity, 96, 88f, 48f, 0.24f);
+                            await Task.Delay(260);
+                            break;
+                        case "crash":
+                            eng.Impulse(1.00f * intensity, 1.00f * intensity, 56, 72f, 0.65f);
+                            eng.VibrateSweep(0.95f * intensity, 0.95f * intensity, 220, 84f, 40f, 0.30f);
+                            await Task.Delay(360);
+                            break;
+                        case "hack":
+                            eng.VibrateSweep(0.45f * intensity, 0.45f * intensity, 55, 165f, 230f, 0.15f);
+                            await Task.Delay(95);
+                            eng.VibrateSweep(0.65f * intensity, 0.65f * intensity, 75, 190f, 290f, 0.18f);
+                            await Task.Delay(240);
+                            break;
+                    }
+                }
+                catch { }
+            });
+
+            _hardwareBusy = false;
+        }
+
+        async void BtnSpeakerTest_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureCanPreviewHardware()) return;
+            if (sender is not Button btn || btn.Tag is not string evtName) return;
+            if (!Enum.TryParse<SpeakerEvent>(evtName, out var evt)) return;
+
+            byte vol = (byte)Math.Round(SldSpVol.Value);
+            float gain = (float)SldSpGain.Value;
+            _hardwareBusy = true;
+
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    using var hid = new DualSenseHid();
+                    if (hid.Open()) hid.SetSpeakerVolume(vol, true, 7);
+
+                    using var eng = new HapticEngine
+                    {
+                        SpeakerEnabled = true,
+                        SpeakerVolume = vol,
+                        SpeakerGain = gain,
+                        SpeakerCooldownMs = 0
+                    };
+                    if (!eng.Open(preferExclusive: false)) return;
+                    eng.PlayEvent(evt, 1.0f);
+                    await Task.Delay(evt == SpeakerEvent.PhoneRing || evt == SpeakerEvent.RadioChatter ? 1400 : 750);
+                }
+                catch { }
+            });
+
+            _hardwareBusy = false;
+        }
+
+        async void BtnLightTest_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string preset) return;
+
+            MediaColor uiColor = preset switch
+            {
+                "hack"   => MediaColor.FromRgb(0x00, 0xFF, 0xE5),
+                "focus"  => MediaColor.FromRgb(0xCB, 0xEB, 0xFF),
+                "combat" => MediaColor.FromRgb(0xFF, 0x8C, 0x00),
+                "wanted" => MediaColor.FromRgb(0xEF, 0x44, 0x44),
+                "crit"   => MediaColor.FromRgb(0xEF, 0x44, 0x44),
+                _        => MediaColor.FromRgb(0x00, 0xD4, 0xFF),
+            };
+            SetHeroLightbarColor(uiColor);
+
+            if (!EnsureCanPreviewHardware()) return;
+            _hardwareBusy = true;
+
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    using var hid = new DualSenseHid();
+                    if (!hid.Open()) return;
+
+                    if (preset == "wanted")
+                    {
+                        for (int i = 0; i < 10; i++)
+                        {
+                            bool red = (i % 2 == 0);
+                            hid.SetLightbarAndPlayerLeds(red ? (byte)255 : (byte)0, 0, red ? (byte)0 : (byte)255, 0, 0x1F);
+                            Dispatcher.Invoke(() => SetHeroLightbarColor(red
+                                ? MediaColor.FromRgb(0xEF, 0x44, 0x44)
+                                : MediaColor.FromRgb(0x3B, 0x82, 0xF6)));
+                            await Task.Delay(170);
+                        }
+                        hid.SetLightbarAndPlayerLeds(0, 180, 255, 0, 0x04);
+                        Dispatcher.Invoke(() => SetHeroLightbarColor(MediaColor.FromRgb(0x00, 0xD4, 0xFF)));
+                    }
+                    else
+                    {
+                        byte r = uiColor.R, g = uiColor.G, b = uiColor.B;
+                        hid.SetLightbarAndPlayerLeds(r, g, b, 0, 0x04);
+                        await Task.Delay(250);
+                    }
+                }
+                catch { }
+            });
+
+            _hardwareBusy = false;
+        }
+
+        // ══════════════════ ONE-CLICK PLUGIN DEPLOYMENT ══════════════════
+
+        static bool IsValidGameDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            return File.Exists(Path.Combine(dir, "bin", "Watch_Dogs.exe"))
+                || File.Exists(Path.Combine(dir, "bin", "watch_dogs.exe"));
+        }
+
+        static string AutoDetectWatchDogsDir()
+        {
+            var candidates = new List<string>
+            {
+                @"E:\SteamLibrary\steamapps\common\Watch_Dogs",
+                @"C:\Program Files (x86)\Steam\steamapps\common\Watch_Dogs",
+                @"D:\SteamLibrary\steamapps\common\Watch_Dogs",
+                @"F:\SteamLibrary\steamapps\common\Watch_Dogs",
+                @"G:\SteamLibrary\steamapps\common\Watch_Dogs",
+                @"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Watch_Dogs",
+                @"D:\Ubisoft\Watch_Dogs"
+            };
+
+            // Also parse Steam libraryfolders.vdf
+            try
+            {
+                string vdf = @"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf";
+                if (File.Exists(vdf))
+                {
+                    string txt = File.ReadAllText(vdf);
+                    foreach (Match m in Regex.Matches(txt, "\"path\"\\s+\"([^\"]+)\""))
+                    {
+                        string lib = m.Groups[1].Value.Replace(@"\\", @"\");
+                        candidates.Add(Path.Combine(lib, "steamapps", "common", "Watch_Dogs"));
+                    }
+                }
+            }
+            catch { }
+
+            return candidates.FirstOrDefault(IsValidGameDir);
+        }
+
+        void TxtGamePath_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressEvents) return;
+            RefreshPluginStatus();
+            _saveDebounceTimer.Stop();
+            _saveDebounceTimer.Start();
+        }
+
+        void BtnBrowseGame_Click(object sender, RoutedEventArgs e)
+        {
+            using var dlg = new Forms.FolderBrowserDialog
+            {
+                Description = Strings.T("st.dir"),
+                UseDescriptionForTitle = true,
+                SelectedPath = Directory.Exists(TxtGamePath.Text) ? TxtGamePath.Text : ""
+            };
+            if (dlg.ShowDialog() == Forms.DialogResult.OK)
+            {
+                TxtGamePath.Text = dlg.SelectedPath;
+                SaveConfig(showToast: false);
+                RefreshPluginStatus();
+            }
+        }
+
+        void RefreshPluginStatus()
+        {
+            string gameDir = TxtGamePath.Text.Trim();
+            bool valid = IsValidGameDir(gameDir);
+
+            bool bridgeOk = valid && Directory.Exists(Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge"));
+            string dstAsi = valid ? Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi") : "";
+            string srcAsi = Path.Combine(_gameFilesDir, "zDS5AudioRouter.asi");
+            bool asiExists = valid && File.Exists(dstAsi);
+            bool asiLatest = asiExists && File.Exists(srcAsi) && SameFileHash(dstAsi, srcAsi);
+
+            DotBridgeInst.Fill = (MediaBrush)FindResource(bridgeOk ? "GreenBrush" : "AmberBrush");
+            TxtBridgeStatus.Text = bridgeOk ? Strings.T("st.ok") : Strings.T("st.miss");
+
+            DotAsiInst.Fill = (MediaBrush)FindResource(asiLatest ? "GreenBrush" : (asiExists ? "CyanBrush" : "AmberBrush"));
+            if (asiLatest)
+                TxtAsiStatus.Text = Strings.T("st.ok");
+            else if (asiExists)
+                TxtAsiStatus.Text = Strings.IsEn ? "Installed (Update Available)" : "已安装（可更新至最新版）";
+            else
+                TxtAsiStatus.Text = Strings.T("st.miss");
+        }
+
+        void BtnInstallPlugins_Click(object sender, RoutedEventArgs e)
+        {
+            string gameDir = TxtGamePath.Text.Trim();
+            if (!IsValidGameDir(gameDir))
+            {
+                ShowToast(Strings.T("msg.badpath"), isError: true);
+                return;
+            }
+            if (Process.GetProcessesByName("watch_dogs").Length > 0)
+            {
+                ShowToast(Strings.T("msg.locked"), isError: true);
+                return;
+            }
+
+            try
+            {
+                string srcBridge = Path.Combine(_gameFilesDir, "ds5_bridge");
+                string dstBridge = Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge");
+                if (Directory.Exists(srcBridge))
+                    CopyDirectory(srcBridge, dstBridge);
+
+                string srcAsi = Path.Combine(_gameFilesDir, "zDS5AudioRouter.asi");
+                string dstAsi = Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi");
+                if (File.Exists(srcAsi))
+                    File.Copy(srcAsi, dstAsi, overwrite: true);
+
+                RefreshPluginStatus();
+                ShowToast(Strings.T("msg.installed"));
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Install Error: " + ex.Message, isError: true);
+            }
+        }
+
+        void BtnUninstallPlugins_Click(object sender, RoutedEventArgs e)
+        {
+            string gameDir = TxtGamePath.Text.Trim();
+            if (!IsValidGameDir(gameDir))
+            {
+                ShowToast(Strings.T("msg.badpath"), isError: true);
+                return;
+            }
+            if (Process.GetProcessesByName("watch_dogs").Length > 0)
+            {
+                ShowToast(Strings.T("msg.locked"), isError: true);
+                return;
+            }
+
+            try
+            {
+                string dstBridge = Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge");
+                if (Directory.Exists(dstBridge)) Directory.Delete(dstBridge, recursive: true);
+
+                string dstAsi = Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi");
+                if (File.Exists(dstAsi)) File.Delete(dstAsi);
+
+                RefreshPluginStatus();
+                ShowToast(Strings.T("msg.removed"));
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Uninstall Error: " + ex.Message, isError: true);
+            }
+        }
+
+        // ══════════════════ UTILITIES ══════════════════
+
+        void BtnOpenCfg_Click(object sender, RoutedEventArgs e)
+        {
+            if (!File.Exists(_configPath)) SaveConfig(showToast: false);
+            try { Process.Start(new ProcessStartInfo(_configPath) { UseShellExecute = true }); } catch { }
+        }
+
+        void BtnOpenDir_Click(object sender, RoutedEventArgs e)
+        {
+            try { Process.Start(new ProcessStartInfo("explorer.exe", _appDir) { UseShellExecute = true }); } catch { }
+        }
+
+        void BtnResetDef_Click(object sender, RoutedEventArgs e)
+        {
+            _suppressEvents = true;
+            ChkVirtualPad.IsChecked = true;
+            ChkVoiceRouter.IsChecked = true;
+            ChkAutoStart.IsChecked = false;
+            ChkMinTray.IsChecked = true;
+            SldTrStr.Value = 1.0;
+            SldTrAim.Value = 85;
+            SldHaInt.Value = 1.0;
+            SldHaNoise.Value = 0.06;
+            ChkGyro.IsChecked = false;
+            SldGyroSens.Value = 1.0;
+            ChkSpEn.IsChecked = true;
+            SldSpVol.Value = 100;
+            SldSpGain.Value = 1.0;
+            ChkMicLure.IsChecked = true;
+            _idleLightMode = "breath";
+            SldLbDepth.Value = 0.45;
+            ChkTpEn.IsChecked = true;
+            SldTpDead.Value = 140;
+            UpdateSliderReadouts();
+            UpdateLbModeButtons();
+            _suppressEvents = false;
+            SaveConfig(showToast: true);
+        }
+
+        // ══════════════════ LANGUAGE APPLICATION ══════════════════
+
+        void ApplyLanguage()
+        {
+            Title = Strings.T("app.title");
+            TxtAppTitle.Text = Strings.T("app.title");
+            TxtBrandSub.Text = Strings.T("app.brand.sub");
+            BtnLang.Content = Strings.IsEn ? "中文" : "EN";
+
+            TxtNavDash.Text = Strings.T("nav.dash");
+            TxtNavTriggers.Text = Strings.T("nav.triggers");
+            TxtNavAudio.Text = Strings.T("nav.audio");
+            TxtNavTouchpad.Text = Strings.T("nav.touchpad");
+            TxtNavSetup.Text = Strings.T("nav.setup");
+
+            TxtHeroSub.Text = Strings.IsEn
+                ? "USB 4ch LRA HD Haptics · 8-Tier Adaptive Triggers · XAudio2 Exclusive Pad Speaker"
+                : "USB 4ch LRA HD 触觉 · 8 档自适应扳机 · XAudio2 专属电话喇叭";
+            BtnQuickInstallNav.Content = Strings.IsEn ? "Game Plugins" : "检查游戏插件";
+
+            TxtBadgeHaptics.Text = Strings.T("badge.haptics");
+            TxtBadgeXInput.Text = Strings.T("badge.xinput");
+            TxtBadgeSpeaker.Text = Strings.T("badge.speaker");
+            TxtBadgeLua.Text = Strings.T("badge.lua");
+
+            TxtDashQuick.Text = Strings.T("dash.quick");
+            TxtDashVpad.Text = Strings.T("dash.vpad");
+            TxtDashVpadDesc.Text = Strings.T("dash.vpad.desc");
+            TxtDashRouter.Text = Strings.T("dash.router");
+            TxtDashRouterDesc.Text = Strings.T("dash.router.desc");
+            TxtDashAutoStart.Text = Strings.T("dash.autostart");
+            TxtDashAutoStartDesc.Text = Strings.T("dash.autostart.d");
+            TxtDashTray.Text = Strings.T("dash.tray");
+            TxtDashTrayDesc.Text = Strings.T("dash.tray.d");
+
+            TxtTrCard.Text = Strings.T("tr.card");
+            TxtTrStr.Text = Strings.T("tr.str");
+            TxtTrAim.Text = Strings.T("tr.aim");
+            TxtTrPreview.Text = Strings.T("tr.preview");
+            BtnTryTrigger.Content = Strings.T("tr.try");
+            TxtHaCard.Text = Strings.T("ha.card");
+            TxtHaInt.Text = Strings.T("ha.int");
+            TxtHaNoise.Text = Strings.T("ha.noise");
+            TxtHaGyro.Text = Strings.T("ha.gyro");
+            TxtHaGyroDesc.Text = Strings.T("ha.gyro.d");
+            TxtHaTest.Text = Strings.T("ha.test");
+            BtnHaPistol.Content = Strings.T("ha.t.pistol");
+            BtnHaAk.Content = Strings.T("ha.t.ak");
+            BtnHaSniper.Content = Strings.T("ha.t.sniper");
+            BtnHaMelee.Content = Strings.T("ha.t.melee");
+            BtnHaCrash.Content = Strings.T("ha.t.crash");
+            BtnHaHack.Content = Strings.T("ha.t.hack");
+
+            // Populate weapon selector combo cleanly
+            int prevSel = Math.Max(0, CmbWeapon.SelectedIndex);
+            CmbWeapon.Items.Clear();
+            string[] wpNames = Strings.IsEn
+                ? new[] {
+                    "1. Light / Suppressed Pistol (P9mm, 1911)",
+                    "2. Heavy Pistol / Revolver (D-50, .357)",
+                    "3. High-RPM SMG (Vector, MP5)",
+                    "4. Assault Rifle (AK-47, 416, ACR)",
+                    "5. Light Machine Gun (U100)",
+                    "6. Shotgun (M1014, SG-590)",
+                    "7. Precision Sniper (SVD, SR-25)",
+                    "8. Heavy Anti-Materiel / Launcher (M107, GL-94)"
+                }
+                : new[] {
+                    "1. 轻型 / 消音手枪（P9mm, 1911）",
+                    "2. 重手枪 / 左轮（沙漠之鹰 D50, .357）",
+                    "3. 高速冲锋枪（Vector, MP5）",
+                    "4. 全自动突击步枪（AK-47, 416, ACR）",
+                    "5. 轻机枪 / 重火力连发（U100）",
+                    "6. 霰弹枪（M1014, SG-590）",
+                    "7. 精准狙击步枪（SVD, SR-25）",
+                    "8. 重型反器材 / 榴弹（M107 巴雷特, GL-94）"
+                };
+            foreach (var w in wpNames) CmbWeapon.Items.Add(w);
+            CmbWeapon.SelectedIndex = Math.Min(prevSel, wpNames.Length - 1);
+            UpdateTriggerTravelBar();
+
+            TxtSpCard.Text = Strings.T("sp.card");
+            TxtSpEn.Text = Strings.T("sp.en");
+            TxtSpEnDesc.Text = Strings.T("sp.en.d");
+            TxtSpVol.Text = Strings.T("sp.vol");
+            TxtSpGain.Text = Strings.T("sp.gain");
+            TxtSpMic.Text = Strings.T("sp.mic");
+            TxtSpMicDesc.Text = Strings.T("sp.mic.d");
+            TxtSpTest.Text = Strings.T("sp.test");
+            BtnSpHStart.Content = Strings.T("sp.t.hstart");
+            BtnSpHOk.Content = Strings.T("sp.t.hok");
+            BtnSpRing.Content = Strings.T("sp.t.ring");
+            BtnSpRadio.Content = Strings.T("sp.t.radio");
+            BtnSpSwap.Content = Strings.T("sp.t.swap");
+            BtnSpHeart.Content = Strings.T("sp.t.heart");
+
+            TxtLbCard.Text = Strings.T("lb.card");
+            TxtLbIdle.Text = Strings.T("lb.idle");
+            BtnLbBreath.Content = Strings.T("lb.m.breath");
+            BtnLbStatic.Content = Strings.T("lb.m.static");
+            BtnLbOff.Content = Strings.T("lb.m.off");
+            TxtLbDepth.Text = Strings.T("lb.depth");
+            TxtLbTest.Text = Strings.T("lb.test");
+            TxtLbCIdle.Text = Strings.T("lb.c.idle");
+            TxtLbCHack.Text = Strings.T("lb.c.hack");
+            TxtLbCFocus.Text = Strings.T("lb.c.focus");
+            TxtLbCCombat.Text = Strings.T("lb.c.combat");
+            TxtLbCWanted.Text = Strings.T("lb.c.wanted");
+            TxtLbCCrit.Text = Strings.T("lb.c.crit");
+
+            TxtTpMapCard.Text = Strings.T("tp.mapcard");
+            TxtTpLeftClick.Text = Strings.T("tp.leftclick");
+            TxtTpRightClick.Text = Strings.T("tp.rightclick");
+            TxtTpFootH.Text = Strings.T("tp.foot.h");
+            TxtTpFootUp.Text = Strings.T("tp.foot.up");
+            TxtTpFootDn.Text = Strings.T("tp.foot.dn");
+            TxtTpFootLt.Text = Strings.T("tp.foot.lt");
+            TxtTpFootRt.Text = Strings.T("tp.foot.rt");
+            TxtTpVehH.Text = Strings.T("tp.veh.h");
+            TxtTpVehUp.Text = Strings.T("tp.veh.up");
+            TxtTpVehDn.Text = Strings.T("tp.veh.dn");
+            TxtTpVehRt.Text = Strings.T("tp.veh.rt");
+            TxtTpVehLt.Text = Strings.T("tp.veh.lt");
+            TxtTpCfgCard.Text = Strings.T("tp.cfgcard");
+            TxtTpEn.Text = Strings.T("tp.en");
+            TxtTpEnDesc.Text = Strings.T("tp.en.d");
+            TxtTpDead.Text = Strings.T("tp.dead");
+
+            TxtStCard.Text = Strings.T("st.card");
+            TxtStDir.Text = Strings.T("st.dir");
+            BtnBrowseGame.Content = Strings.T("st.browse");
+            BtnInstallPlugins.Content = Strings.T("st.install");
+            BtnUninstallPlugins.Content = Strings.T("st.uninstall");
+            TxtStTips.Text = Strings.T("st.tips");
+            TxtStTipsBody.Text = Strings.T("st.tips.body");
+            BtnOpenCfg.Content = Strings.T("st.opencfg");
+            BtnOpenDir.Content = Strings.T("st.opendir");
+            BtnResetDef.Content = Strings.T("st.reset");
+
+            if (_trayOpenItem != null) _trayOpenItem.Text = Strings.IsEn ? "Open Control Hub" : "打开控制中心";
+            if (_trayExitItem != null) _trayExitItem.Text = Strings.IsEn ? "Exit Completely" : "彻底退出";
+
+            UpdateEngineStatusUi();
+            UpdateGameTelemetryUi();
+            RefreshPluginStatus();
+        }
+
+        // ══════════════════ HELPERS ══════════════════
+
+        void ShowToast(string msg, bool isError = false)
+        {
+            TxtToast.Text = msg;
+            ToastBorder.BorderBrush = (MediaBrush)FindResource(isError ? "RedBrush" : "CyanBrush");
+            ToastBorder.Visibility = Visibility.Visible;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+        static double Clamp(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
+
+        static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var file in Directory.GetFiles(sourceDir))
+                File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+            foreach (var sub in Directory.GetDirectories(sourceDir))
+                CopyDirectory(sub, Path.Combine(destDir, Path.GetFileName(sub)));
+        }
+
+        static bool SameFileHash(string pathA, string pathB)
+        {
+            try
+            {
+                using var sha = SHA256.Create();
+                using var fa = File.OpenRead(pathA);
+                using var fb = File.OpenRead(pathB);
+                var ha = sha.ComputeHash(fa);
+                var hb = sha.ComputeHash(fb);
+                return ha.SequenceEqual(hb);
+            }
+            catch { return false; }
+        }
+    }
+}

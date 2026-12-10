@@ -1,0 +1,838 @@
+<Window x:Class="WatchDogsDS5.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Watch Dogs 1 · DualSense Hub"
+        Width="1050" Height="760"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanMinimize"
+        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType">
+
+    <Grid Margin="14">
+        <Border Background="{StaticResource BgDeep}"
+                BorderBrush="{StaticResource CardBorder}"
+                BorderThickness="1"
+                CornerRadius="16"
+                ClipToBounds="True">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.62"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- ══════════════════ CUSTOM TITLE BAR ══════════════════ -->
+                <Border Grid.Row="0" Background="#0C111C" BorderBrush="#1C283D" BorderThickness="0,0,0,1"
+                        MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Grid Margin="18,0,12,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Brand Mark -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource PrimaryBtnGrad}" Margin="0,0,11,0">
+                                <Path Data="M 6,16 C 6,11 9,9 14,9 C 19,9 22,11 22,16 L 23,20 C 23,22 21,23 19.5,21.5 L 17.5,19 L 10.5,19 L 8.5,21.5 C 7,23 5,22 5,20 Z"
+                                      Fill="White" Stretch="Uniform" Margin="5"/>
+                            </Border>
+                            <TextBlock x:Name="TxtAppTitle" Text="看门狗 1 · DualSense 控制中心"
+                                       Foreground="{StaticResource TextMain}" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                            <Border Background="#17243A" BorderBrush="#263B5E" BorderThickness="1" CornerRadius="6"
+                                    Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="v1.0.0" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="SemiBold"/>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Right Controls: Live Engine Pill + Lang Switch + Min/Close -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Live Status Pill -->
+                            <Border x:Name="EnginePillBorder" Background="#141F30" BorderBrush="#25354E" BorderThickness="1"
+                                    CornerRadius="12" Padding="11,4" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="EnginePillDot" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                    <TextBlock x:Name="TxtEnginePill" Text="驱动未启动" Foreground="{StaticResource TextSub}" FontSize="12" FontWeight="Medium"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- ZH / EN Switcher -->
+                            <Button x:Name="BtnLang" Content="EN" Style="{StaticResource ChipButton}"
+                                    Height="28" Padding="11,0" FontSize="11.5" Margin="0,0,10,0"
+                                    Click="BtnLang_Click"/>
+
+                            <Button Style="{StaticResource TitleBtnStyle}" Click="BtnMinimize_Click" ToolTip="Minimize">
+                                <Path Data="M 0,4 L 10,4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
+                            </Button>
+                            <Button Style="{StaticResource TitleCloseBtnStyle}" Click="BtnClose_Click" ToolTip="Close">
+                                <Path Data="M 0,0 L 9,9 M 9,0 L 0,9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ══════════════════ BODY: SIDEBAR + CONTENT ══════════════════ -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="222"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- LEFT NAVIGATION SIDEBAR -->
+                    <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="#1A2538" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Subtitle header -->
+                            <StackPanel Grid.Row="0" Margin="20,18,16,12">
+                                <TextBlock Text="PS5 × ctOS" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock x:Name="TxtBrandSub" Text="ctOS × PS5 旗舰适配套件" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <!-- Nav Tabs -->
+                            <StackPanel Grid.Row="1" Margin="0,4,0,0">
+                                <RadioButton x:Name="NavDash" Style="{StaticResource NavRadioStyle}" IsChecked="True" Checked="Nav_Checked" Tag="0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M3,3 H10 V10 H3 Z M13,3 H20 V10 H13 Z M3,13 H10 V20 H3 Z M13,13 H20 V20 H13 Z"
+                                              Width="15" Height="15" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" Margin="0,0,11,0"/>
+                                        <TextBlock x:Name="TxtNavDash" Text="控制台"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="NavTriggers" Style="{StaticResource NavRadioStyle}" Checked="Nav_Checked" Tag="1">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M4,6 C4,4 6,3 8,3 H16 C18,3 20,4 20,6 V10 C20,14 16,18 12,20 C8,18 4,14 4,10 Z M9,9 H15 M12,7 V13"
+                                              Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" Margin="0,0,11,0"/>
+                                        <TextBlock x:Name="TxtNavTriggers" Text="扳机与触觉"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="NavAudio" Style="{StaticResource NavRadioStyle}" Checked="Nav_Checked" Tag="2">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M3,9 H7 L12,4 V20 L7,15 H3 Z M16,8 C17.8,9.8 17.8,14.2 16,16 M19,5 C22,8 22,16 19,19"
+                                              Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" Margin="0,0,11,0"/>
+                                        <TextBlock x:Name="TxtNavAudio" Text="喇叭与灯光"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="NavTouchpad" Style="{StaticResource NavRadioStyle}" Checked="Nav_Checked" Tag="3">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M3,5 H21 V19 H3 Z M12,5 V19 M6,10 H9 M15,10 H18"
+                                              Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" Margin="0,0,11,0"/>
+                                        <TextBlock x:Name="TxtNavTouchpad" Text="触摸板与操控"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="NavSetup" Style="{StaticResource NavRadioStyle}" Checked="Nav_Checked" Tag="4">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M12,3 L14,6 L18,6 L19,10 L21,12 L19,14 L18,18 L14,18 L12,21 L10,18 L6,18 L5,14 L3,12 L5,10 L6,6 L10,6 Z"
+                                              Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.7" Margin="0,0,11,0"/>
+                                        <TextBlock x:Name="TxtNavSetup" Text="插件部署与关于"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+
+                            <!-- Sidebar Footer: Live Game Telemetry Mini Card -->
+                            <Border Grid.Row="2" Margin="12,0,12,14" Padding="12,10" CornerRadius="11"
+                                    Background="#111A29" BorderBrush="#1F2E46" BorderThickness="1">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse x:Name="GameStateDot" Width="7" Height="7" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                        <TextBlock x:Name="TxtGameState" Text="等待 Watch Dogs 1 启动…"
+                                                   Foreground="{StaticResource TextSub}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtGameDetail" Text="Lua Bridge · Standby"
+                                               Foreground="{StaticResource TextMuted}" FontSize="10.5" Margin="14,3,0,0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- RIGHT MAIN CONTENT AREA -->
+                    <Grid Grid.Column="1">
+                        <ScrollViewer x:Name="MainScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,20,20">
+                            <Grid>
+
+                                <!-- ═══════════════ PAGE 0: DASHBOARD ═══════════════ -->
+                                <StackPanel x:Name="PageDash" Visibility="Visible">
+
+                                    <!-- Hero Card with Live Vector DualSense & Glowing Lightbar -->
+                                    <Border Background="{StaticResource HeroCardBg}" BorderBrush="#263958" BorderThickness="1"
+                                            CornerRadius="16" Padding="24,22" Margin="0,0,0,16">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="260"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Left Hero Info & CTA -->
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <Border x:Name="HeroDevBadge" Background="#162840" BorderBrush="#244269" BorderThickness="1"
+                                                        CornerRadius="12" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse x:Name="HeroDevDot" Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,7,0"/>
+                                                        <TextBlock x:Name="TxtDevBadge" Text="正在检测 USB 手柄…" Foreground="{StaticResource TextMain}" FontSize="12"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <TextBlock x:Name="TxtHeroTitle" Text="DualSense Wireless Controller"
+                                                           Foreground="{StaticResource TextMain}" FontSize="22" FontWeight="Bold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="TxtHeroSub" Text="USB 4ch LRA HD 触觉 · 8 档自适应扳机 · XAudio2 专属电话喇叭"
+                                                           Foreground="{StaticResource TextSub}" FontSize="12.5" Margin="0,6,0,18" TextWrapping="Wrap"/>
+
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button x:Name="BtnStartStop" Content="启动驱动" Style="{StaticResource PrimaryButton}"
+                                                            Height="44" MinWidth="154" FontSize="14" Click="BtnStartStop_Click"/>
+                                                    <Button x:Name="BtnQuickInstallNav" Content="检查游戏插件" Style="{StaticResource ChipButton}"
+                                                            Height="44" Margin="12,0,0,0" Click="BtnQuickInstallNav_Click"/>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- Right Hero Vector DualSense Silhouette with Live Lightbar Glow -->
+                                            <Viewbox Grid.Column="1" Width="248" Height="156" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <Canvas Width="260" Height="166">
+                                                    <!-- Ambient radial lightbar aura -->
+                                                    <Ellipse x:Name="DsAura" Canvas.Left="68" Canvas.Top="18" Width="124" Height="56"
+                                                             Fill="#00D4FF" Opacity="0.22">
+                                                        <Ellipse.Effect>
+                                                            <BlurEffect Radius="26"/>
+                                                        </Ellipse.Effect>
+                                                    </Ellipse>
+
+                                                    <!-- Controller outer shell silhouette -->
+                                                    <Path Data="M 62,32 C 80,26 180,26 198,32 C 218,38 232,58 240,94 C 247,126 242,150 225,154 C 210,157 198,142 186,120 C 178,108 166,105 130,105 C 94,105 82,108 74,120 C 62,142 50,157 35,154 C 18,150 13,126 20,94 C 28,58 42,38 62,32 Z"
+                                                          Fill="#1C2638" Stroke="#33486B" StrokeThickness="2"/>
+
+                                                    <!-- Dark lower core accent -->
+                                                    <Path Data="M 80,82 C 92,76 168,76 180,82 L 176,108 C 162,104 98,104 84,108 Z"
+                                                          Fill="#0E1522"/>
+
+                                                    <!-- Touchpad Trapezoid -->
+                                                    <Polygon Points="86,34 174,34 168,74 92,74" Fill="#131D2E" Stroke="#2A3C5B" StrokeThickness="1.3"/>
+
+                                                    <!-- Left & Right Live Glowing Lightbar Strips -->
+                                                    <Line x:Name="DsLightLeftGlow" X1="85" Y1="36" X2="91" Y2="73"
+                                                          Stroke="#00D4FF" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
+                                                        <Line.Effect>
+                                                            <BlurEffect Radius="7"/>
+                                                        </Line.Effect>
+                                                    </Line>
+                                                    <Line x:Name="DsLightLeft" X1="85" Y1="36" X2="91" Y2="73"
+                                                          Stroke="#00D4FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+
+                                                    <Line x:Name="DsLightRightGlow" X1="175" Y1="36" X2="169" Y2="73"
+                                                          Stroke="#00D4FF" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
+                                                        <Line.Effect>
+                                                            <BlurEffect Radius="7"/>
+                                                        </Line.Effect>
+                                                    </Line>
+                                                    <Line x:Name="DsLightRight" X1="175" Y1="36" X2="169" Y2="73"
+                                                          Stroke="#00D4FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+
+                                                    <!-- 5 White Bottom Player LEDs -->
+                                                    <StackPanel Canvas.Left="104" Canvas.Top="77" Orientation="Horizontal">
+                                                        <Ellipse Width="3.5" Height="3.5" Fill="#475569" Margin="3,0"/>
+                                                        <Ellipse Width="3.5" Height="3.5" Fill="#475569" Margin="3,0"/>
+                                                        <Ellipse x:Name="DsPlayerLedCenter" Width="4" Height="4" Fill="#E2E8F0" Margin="3,0"/>
+                                                        <Ellipse Width="3.5" Height="3.5" Fill="#475569" Margin="3,0"/>
+                                                        <Ellipse Width="3.5" Height="3.5" Fill="#475569" Margin="3,0"/>
+                                                    </StackPanel>
+
+                                                    <!-- D-Pad -->
+                                                    <Path Data="M 55,54 H 63 V 62 H 71 V 70 H 63 V 78 H 55 V 70 H 47 V 62 H 55 Z"
+                                                          Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+
+                                                    <!-- Face Buttons -->
+                                                    <Ellipse Canvas.Left="195" Canvas.Top="49" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="208" Canvas.Top="61" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="195" Canvas.Top="73" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="182" Canvas.Top="61" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+
+                                                    <!-- Left & Right Analog Sticks -->
+                                                    <Ellipse Canvas.Left="84" Canvas.Top="80" Width="28" Height="28" Fill="#151F30" Stroke="#3A4E70" StrokeThickness="2"/>
+                                                    <Ellipse Canvas.Left="90" Canvas.Top="86" Width="16" Height="16" Fill="#23324B"/>
+                                                    <Ellipse Canvas.Left="148" Canvas.Top="80" Width="28" Height="28" Fill="#151F30" Stroke="#3A4E70" StrokeThickness="2"/>
+                                                    <Ellipse Canvas.Left="154" Canvas.Top="86" Width="16" Height="16" Fill="#23324B"/>
+
+                                                    <!-- Speaker pinhole grille -->
+                                                    <Ellipse Canvas.Left="125" Canvas.Top="91" Width="2.5" Height="2.5" Fill="#475569"/>
+                                                    <Ellipse Canvas.Left="129" Canvas.Top="91" Width="2.5" Height="2.5" Fill="#475569"/>
+                                                    <Ellipse Canvas.Left="133" Canvas.Top="91" Width="2.5" Height="2.5" Fill="#475569"/>
+                                                    <Ellipse Canvas.Left="127" Canvas.Top="95" Width="2.5" Height="2.5" Fill="#475569"/>
+                                                    <Ellipse Canvas.Left="131" Canvas.Top="95" Width="2.5" Height="2.5" Fill="#475569"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 4 Subsystem Health Badges -->
+                                    <UniformGrid Columns="4" Margin="0,0,0,16">
+                                        <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="0,0,8,0">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotHaptics" Width="8" Height="8" Fill="{StaticResource CyanBrush}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="4ch LRA" Foreground="{StaticResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtBadgeHaptics" Text="4ch HD 音圈触觉" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="4,0,4,0">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotXInput" Width="8" Height="8" Fill="{StaticResource GreenBrush}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="ViGEm" Foreground="{StaticResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtBadgeXInput" Text="&lt;2ms 原生 XInput 转译" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="4,0,4,0">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSpeaker" Width="8" Height="8" Fill="{StaticResource PsBlueBrush}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="XAudio2" Foreground="{StaticResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtBadgeSpeaker" Text="XAudio2 专属来电喇叭" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource GlassCard}" Padding="14,12" Margin="8,0,0,0">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotLua" Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="Lua Mod" Foreground="{StaticResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtBadgeLua" Text="游戏 Lua 状态桥" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </UniformGrid>
+
+                                    <!-- Quick Switches Card -->
+                                    <Border Style="{StaticResource GlassCard}">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtDashQuick" Text="核心功能快捷开关" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                                            <UniformGrid Columns="2">
+                                                <!-- Toggle 1: VirtualPad -->
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="0,0,7,10">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,12,0">
+                                                            <TextBlock x:Name="TxtDashVpad" Text="内置虚拟 Xbox 手柄（ViGEm）" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                            <TextBlock x:Name="TxtDashVpadDesc" Text="开启后建议在 Steam 单游戏关闭 Steam 输入，杜绝灯条与扳机冲突"
+                                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                        <CheckBox x:Name="ChkVirtualPad" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- Toggle 2: VoiceRadioFilter -->
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="7,0,0,10">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,12,0">
+                                                            <TextBlock x:Name="TxtDashRouter" Text="XAudio2 专属无回声电话 / 警用电台" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                            <TextBlock x:Name="TxtDashRouterDesc" Text="自动将对方来电与警用电台抽离至手柄喇叭，艾登与路人留在音箱"
+                                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                        <CheckBox x:Name="ChkVoiceRouter" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- Toggle 3: AutoStart -->
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="0,0,7,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,12,0">
+                                                            <TextBlock x:Name="TxtDashAutoStart" Text="打开控制中心时自动启动驱动" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                            <TextBlock x:Name="TxtDashAutoStartDesc" Text="启动本程序后静默拉起后台引擎，直接进游戏开玩"
+                                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                        <CheckBox x:Name="ChkAutoStart" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- Toggle 4: MinimizeToTray -->
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="7,0,0,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,12,0">
+                                                            <TextBlock x:Name="TxtDashTray" Text="关闭窗口时最小化到系统托盘" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                            <TextBlock x:Name="TxtDashTrayDesc" Text="点右上角关闭仅收进托盘继续保持驱动运行（托盘右键可彻底退出）"
+                                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                        <CheckBox x:Name="ChkMinTray" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                                    </Grid>
+                                                </Border>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ═══════════════ PAGE 1: TRIGGERS & HAPTICS ═══════════════ -->
+                                <StackPanel x:Name="PageTriggers" Visibility="Collapsed">
+
+                                    <!-- Adaptive Triggers Card -->
+                                    <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtTrCard" Text="自适应扳机调校（8 档武器 + GTA6 两段式油门）"
+                                                       Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+                                            <!-- Trigger Strength Slider -->
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtTrStr" Text="总扳机阻力倍率" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValTrStr" Grid.Column="1" Text="1.00x" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldTrStr" Style="{StaticResource ModernSlider}" Minimum="0.5" Maximum="1.5" SmallChange="0.05" TickFrequency="0.05" Value="1.0" ValueChanged="SliderChanged" Margin="0,0,0,14"/>
+
+                                            <!-- L2 Aim Force Slider -->
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtTrAim" Text="L2 举枪瞄准阻尼力度" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValTrAim" Grid.Column="1" Text="85" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldTrAim" Style="{StaticResource ModernSlider}" Minimum="30" Maximum="180" Value="85" ValueChanged="SliderChanged" Margin="0,0,0,18"/>
+
+                                            <!-- Live Trigger Preview Box -->
+                                            <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtTrPreview" Text="实机扳机试手（选择武器体验 4 秒）" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <ComboBox x:Name="CmbWeapon" Style="{StaticResource DarkCombo}" SelectionChanged="CmbWeapon_SelectionChanged"/>
+                                                        <Button x:Name="BtnTryTrigger" Grid.Column="1" Content="实机体验扳机" Style="{StaticResource PrimaryButton}" Height="38" Margin="12,0,0,0" Click="BtnTryTrigger_Click"/>
+                                                    </Grid>
+
+                                                    <!-- Visual Trigger Travel Indicator Bar -->
+                                                    <Grid Margin="0,12,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Background="#172235" CornerRadius="5" Height="10" VerticalAlignment="Center" ClipToBounds="True">
+                                                            <Grid x:Name="TriggerTravelGrid">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition x:Name="ColFreeTravel" Width="20*"/>
+                                                                    <ColumnDefinition x:Name="ColResistZone" Width="40*"/>
+                                                                    <ColumnDefinition x:Name="ColAfterBreak" Width="40*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Grid.Column="0" Background="#25344E"/>
+                                                                <Border x:Name="BarResistZone" Grid.Column="1" Background="{StaticResource PrimaryBtnGrad}"/>
+                                                                <Border Grid.Column="2" Background="#131D2E"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <TextBlock x:Name="TxtWeaponSpec" Grid.Column="1" Text="TakeUp 22 · Break 54 · Force 198"
+                                                                   Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- HD Haptics & Gyro Card -->
+                                    <Border Style="{StaticResource GlassCard}">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtHaCard" Text="HD 线性音圈触觉与体感" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtHaInt" Text="HD 触觉总强度" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValHaInt" Grid.Column="1" Text="1.00x" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldHaInt" Style="{StaticResource ModernSlider}" Minimum="0.3" Maximum="2.0" Value="1.0" ValueChanged="SliderChanged" Margin="0,0,0,14"/>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtHaNoise" Text="音频环境底噪门限" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValHaNoise" Grid.Column="1" Text="0.06" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldHaNoise" Style="{StaticResource ModernSlider}" Minimum="0.01" Maximum="0.25" Value="0.06" ValueChanged="SliderChanged" Margin="0,0,0,16"/>
+
+                                            <!-- Gyro Toggle Row -->
+                                            <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="14,11" Margin="0,0,0,16">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="150"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="TxtHaGyro" Text="L2 举枪陀螺仪辅助微调" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                        <TextBlock x:Name="TxtHaGyroDesc" Text="步行按住 L2 瞄准时叠加轻微体感微调准星" Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0">
+                                                        <TextBlock x:Name="ValGyroSens" Text="1.00x" Foreground="{StaticResource CyanBrush}" FontSize="11" HorizontalAlignment="Right"/>
+                                                        <Slider x:Name="SldGyroSens" Style="{StaticResource ModernSlider}" Minimum="0.3" Maximum="3.0" Value="1.0" ValueChanged="SliderChanged"/>
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ChkGyro" Grid.Column="2" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- 6 Live Haptic Test Buttons -->
+                                            <TextBlock x:Name="TxtHaTest" Text="一键 HD 触觉实机试震" Foreground="{StaticResource TextSub}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                            <UniformGrid Columns="3">
+                                                <Button x:Name="BtnHaPistol" Content="轻手枪击发" Style="{StaticResource ChipButton}" Margin="0,0,8,8" Tag="pistol" Click="BtnHapticTest_Click"/>
+                                                <Button x:Name="BtnHaAk"     Content="AK-47 步枪" Style="{StaticResource ChipButton}" Margin="4,0,4,8" Tag="ak" Click="BtnHapticTest_Click"/>
+                                                <Button x:Name="BtnHaSniper" Content="M107 重狙" Style="{StaticResource ChipButton}" Margin="8,0,0,8" Tag="sniper" Click="BtnHapticTest_Click"/>
+                                                <Button x:Name="BtnHaMelee"  Content="甩棍近战重击" Style="{StaticResource ChipButton}" Margin="0,0,8,0" Tag="melee" Click="BtnHapticTest_Click"/>
+                                                <Button x:Name="BtnHaCrash"  Content="车祸重锤" Style="{StaticResource ChipButton}" Margin="4,0,4,0" Tag="crash" Click="BtnHapticTest_Click"/>
+                                                <Button x:Name="BtnHaHack"   Content="ctOS 黑入脉冲" Style="{StaticResource ChipButton}" Margin="8,0,0,0" Tag="hack" Click="BtnHapticTest_Click"/>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ═══════════════ PAGE 2: SPEAKER & LIGHTBAR ═══════════════ -->
+                                <StackPanel x:Name="PageAudio" Visibility="Collapsed">
+
+                                    <!-- Speaker & Mic Card -->
+                                    <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtSpCard" Text="DualSense 内置扬声器与麦克风" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtSpEn" Text="启用手柄扬声器" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="TxtSpEnDesc" Text="播放 ctOS 黑入三连音、来电、警用电台与换弹声" Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="ChkSpEn" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtSpVol" Text="硬件扬声器音量" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValSpVol" Grid.Column="1" Text="100" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldSpVol" Style="{StaticResource ModernSlider}" Minimum="0" Maximum="255" Value="100" ValueChanged="SliderChanged" Margin="0,0,0,12"/>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtSpGain" Text="音频输出增益" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValSpGain" Grid.Column="1" Text="1.00x" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldSpGain" Style="{StaticResource ModernSlider}" Minimum="0.2" Maximum="1.5" Value="1.0" ValueChanged="SliderChanged" Margin="0,0,0,14"/>
+
+                                            <Grid Margin="0,0,0,16">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtSpMic" Text="潜行吹气声控诱饵" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="TxtSpMicDesc" Text="Mute 静音键橙灯始终同步；此项控制是否允许吹气发诱饵" Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="ChkMicLure" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                            </Grid>
+
+                                            <TextBlock x:Name="TxtSpTest" Text="高清喇叭音效试听" Foreground="{StaticResource TextSub}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                            <UniformGrid Columns="3">
+                                                <Button x:Name="BtnSpHStart" Content="ctOS 发起黑入" Style="{StaticResource ChipButton}" Margin="0,0,8,8" Tag="HackStart" Click="BtnSpeakerTest_Click"/>
+                                                <Button x:Name="BtnSpHOk"    Content="ctOS 解锁和弦" Style="{StaticResource ChipButton}" Margin="4,0,4,8" Tag="HackSuccess" Click="BtnSpeakerTest_Click"/>
+                                                <Button x:Name="BtnSpRing"   Content="手机来电铃" Style="{StaticResource ChipButton}" Margin="8,0,0,8" Tag="PhoneRing" Click="BtnSpeakerTest_Click"/>
+                                                <Button x:Name="BtnSpRadio"  Content="警用无线电" Style="{StaticResource ChipButton}" Margin="0,0,8,0" Tag="RadioChatter" Click="BtnSpeakerTest_Click"/>
+                                                <Button x:Name="BtnSpSwap"   Content="机械换弹声" Style="{StaticResource ChipButton}" Margin="4,0,4,0" Tag="WeaponSwap" Click="BtnSpeakerTest_Click"/>
+                                                <Button x:Name="BtnSpHeart"  Content="濒死心跳" Style="{StaticResource ChipButton}" Margin="8,0,0,0" Tag="Heartbeat" Click="BtnSpeakerTest_Click"/>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- RGB Lightbar Card -->
+                                    <Border Style="{StaticResource GlassCard}">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtLbCard" Text="RGB 状态灯带 &amp; 底部 5 颗白灯" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtLbIdle" Text="待机灯效模式" Foreground="{StaticResource TextSub}" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                                <UniformGrid Grid.Column="1" Columns="3" MaxWidth="360" HorizontalAlignment="Right">
+                                                    <Button x:Name="BtnLbBreath" Content="柔和呼吸" Style="{StaticResource ChipButton}" Height="32" Margin="0,0,6,0" Tag="breath" Click="BtnLbMode_Click"/>
+                                                    <Button x:Name="BtnLbStatic" Content="静态常亮" Style="{StaticResource ChipButton}" Height="32" Margin="3,0,3,0" Tag="static" Click="BtnLbMode_Click"/>
+                                                    <Button x:Name="BtnLbOff"    Content="待机关灯" Style="{StaticResource ChipButton}" Height="32" Margin="6,0,0,0" Tag="off" Click="BtnLbMode_Click"/>
+                                                </UniformGrid>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtLbDepth" Text="呼吸明暗深度" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValLbDepth" Grid.Column="1" Text="0.45" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldLbDepth" Style="{StaticResource ModernSlider}" Minimum="0.05" Maximum="0.50" Value="0.45" ValueChanged="SliderChanged" Margin="0,0,0,16"/>
+
+                                            <TextBlock x:Name="TxtLbTest" Text="灯带状态实时预览（同步点亮手柄）" Foreground="{StaticResource TextSub}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                            <UniformGrid Columns="3">
+                                                <Button Style="{StaticResource ChipButton}" Margin="0,0,8,8" Tag="idle" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#00A8FF" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCIdle" Text="ctOS 冰蓝"/></StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource ChipButton}" Margin="4,0,4,8" Tag="hack" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#00FFE5" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCHack" Text="黑客亮青"/></StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource ChipButton}" Margin="8,0,0,8" Tag="focus" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#CBEBFF" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCFocus" Text="专注青白"/></StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource ChipButton}" Margin="0,0,8,0" Tag="combat" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#FF8C00" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCCombat" Text="交火琥珀"/></StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource ChipButton}" Margin="4,0,4,0" Tag="wanted" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#3B82F6" Margin="0,0,4,0"/><Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCWanted" Text="警车红蓝爆闪"/></StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource ChipButton}" Margin="8,0,0,0" Tag="crit" Click="BtnLightTest_Click">
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCCrit" Text="残血警报红"/></StackPanel>
+                                                </Button>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ═══════════════ PAGE 3: TOUCHPAD & CONTROLS ═══════════════ -->
+                                <StackPanel x:Name="PageTouchpad" Visibility="Collapsed">
+
+                                    <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtTpMapCard" Text="PS5 原生触摸板分区与四向手势（零键盘打字，纯手柄输入）"
+                                                       Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+                                            <!-- Visual Split Touchpad Diagram -->
+                                            <Border Background="#0B111C" BorderBrush="#263B5E" BorderThickness="1.5" CornerRadius="14" Padding="18,16" Margin="0,0,0,16">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="18"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Border Grid.Column="0" Background="#131E31" BorderBrush="#2C446B" BorderThickness="1" CornerRadius="10" Padding="14,16">
+                                                        <StackPanel HorizontalAlignment="Center">
+                                                            <TextBlock Text="LEFT CLICK" Foreground="{StaticResource CyanBrush}" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                                            <TextBlock x:Name="TxtTpLeftClick" Text="左半边按压：芝加哥大地图（0ms 瞬松扳机）"
+                                                                       Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"
+                                                                       TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <Rectangle Grid.Column="1" Width="2" Fill="#22324D" VerticalAlignment="Stretch" HorizontalAlignment="Center"/>
+
+                                                    <Border Grid.Column="2" Background="#131E31" BorderBrush="#2C446B" BorderThickness="1" CornerRadius="10" Padding="14,16">
+                                                        <StackPanel HorizontalAlignment="Center">
+                                                            <TextBlock Text="RIGHT CLICK" Foreground="{StaticResource PsBlueBrush}" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                                            <TextBlock x:Name="TxtTpRightClick" Text="右半边按压：掏出艾登智能手机"
+                                                                       Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"
+                                                                       TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- On-Foot vs In-Vehicle 4-way Swipe Reference -->
+                                            <UniformGrid Columns="2">
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14" Margin="0,0,7,0">
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="TxtTpFootH" Text="步行四向滑动（对标《对马岛之魂》）" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                        <TextBlock x:Name="TxtTpFootUp" Text="↑ 上滑：快速拔枪 / 收枪（△）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpFootDn" Text="↓ 下滑：专注子弹时间（R3）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpFootLt" Text="← 左滑：贴掩体 / 翻越（○）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpFootRt" Text="→ 右滑：快速黑入 / 互动（□）" Foreground="{StaticResource TextMain}" FontSize="12.5"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14" Margin="7,0,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="TxtTpVehH" Text="车内四向滑动（电台与视角完美兼容）" Foreground="{StaticResource PsBlueBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                        <TextBlock x:Name="TxtTpVehUp" Text="↑ 上滑：切换驾驶视角（十字键左）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpVehDn" Text="↓ 下滑：鸣笛按喇叭（L3）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpVehRt" Text="→ 右滑：切换下一首歌曲" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
+                                                        <TextBlock x:Name="TxtTpVehLt" Text="← 左滑：开启 / 关闭车载电台" Foreground="{StaticResource TextMain}" FontSize="12.5"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Touchpad Settings Card -->
+                                    <Border Style="{StaticResource GlassCard}">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtTpCfgCard" Text="触摸板灵敏度设置" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtTpEn" Text="启用触摸板滑动手势" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="TxtTpEnDesc" Text="左右分半物理按压始终有效；此项控制四向滑动手势" Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="ChkTpEn" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="80"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtTpDead" Text="防误触滑动死区" Foreground="{StaticResource TextSub}" FontSize="13"/>
+                                                <TextBlock x:Name="ValTpDead" Grid.Column="1" Text="140 px" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <Slider x:Name="SldTpDead" Style="{StaticResource ModernSlider}" Minimum="60" Maximum="300" Value="140" ValueChanged="SliderChanged"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ═══════════════ PAGE 4: SETUP & ABOUT ═══════════════ -->
+                                <StackPanel x:Name="PageSetup" Visibility="Collapsed">
+
+                                    <!-- One-Click Game Plugin Deployment -->
+                                    <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtStCard" Text="游戏插件一键部署（无需手动复制文件）" Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                                            <TextBlock x:Name="TxtStDir" Text="Watch Dogs 1 游戏根目录" Foreground="{StaticResource TextSub}" FontSize="12.5" Margin="0,0,0,6"/>
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Background="#0E1522" BorderBrush="#2A3C5B" BorderThickness="1" CornerRadius="9" Height="38">
+                                                    <TextBox x:Name="TxtGamePath" VerticalContentAlignment="Center" Padding="12,0"
+                                                             Background="Transparent" Foreground="{StaticResource TextMain}" CaretBrush="White"
+                                                             BorderThickness="0" FontSize="12.5" TextChanged="TxtGamePath_TextChanged"/>
+                                                </Border>
+                                                <Button x:Name="BtnBrowseGame" Grid.Column="1" Content="浏览…" Style="{StaticResource ChipButton}" Height="38" Margin="10,0,0,0" Click="BtnBrowseGame_Click"/>
+                                            </Grid>
+
+                                            <!-- Plugin Status Rows -->
+                                            <UniformGrid Columns="2" Margin="0,0,0,16">
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ds5_bridge (Lua State Mod)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                            <Ellipse x:Name="DotBridgeInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                                            <TextBlock x:Name="TxtBridgeStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="zDS5AudioRouter.asi (XAudio2)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                            <Ellipse x:Name="DotAsiInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                                            <TextBlock x:Name="TxtAsiStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </UniformGrid>
+
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新游戏插件" Style="{StaticResource PrimaryButton}" Click="BtnInstallPlugins_Click"/>
+                                                <Button x:Name="BtnUninstallPlugins" Content="卸载游戏插件" Style="{StaticResource ChipButton}" Height="40" Margin="12,0,0,0" Click="BtnUninstallPlugins_Click"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Companion Tips Card -->
+                                    <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtStTips" Text="推荐搭配与最佳体验指南（第三方 Mod 请自行从 Nexus Mods 下载）"
+                                                       Foreground="{StaticResource TextMain}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                            <TextBlock x:Name="TxtStTipsBody" Foreground="{StaticResource TextSub}" FontSize="12.5" LineHeight="22" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Utilities Card -->
+                                    <Border Style="{StaticResource GlassCard}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="BtnOpenCfg" Content="编辑 config.ini" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenCfg_Click"/>
+                                                <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenDir_Click"/>
+                                                <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Click="BtnResetDef_Click"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.0"
+                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- FLOATING TOAST NOTIFICATION -->
+                        <Border x:Name="ToastBorder" Visibility="Collapsed"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                                Background="#152338" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="18,10">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.5"/>
+                            </Border.Effect>
+                            <TextBlock x:Name="TxtToast" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="Medium"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
