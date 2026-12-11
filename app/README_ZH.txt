@@ -1,6 +1,6 @@
 ================================================================
   看门狗 1 × PlayStation 5 DualSense / DualSense Edge 旗舰适配套件
-  Watch Dogs 1 · DualSense Adaptation Suite v1.0.3
+  Watch Dogs 1 · DualSense Adaptation Suite v1.1.1
 ================================================================
 
 【目录结构（极简单一入口）】
