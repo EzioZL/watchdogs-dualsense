@@ -5,7 +5,15 @@ using System.Collections.Generic;
 
 namespace DS5WD
 {
-    /// <summary>DualSense USB HID 通道。输出报告 0x02，64 字节。</summary>
+    /// <summary>
+    /// DualSense / DualSense Edge USB HID 通道（输出报告 0x02）。
+    ///
+    /// 【永久兼容红线 — 详见根目录 AGENTS.md】
+    ///   1. 同时支持普通 DualSense (PID=0x0CE6, OutLen=48) 与 DualSense Edge (PID=0x0DF2, OutLen=64)；
+    ///      必须按设备真实 caps.OutputReportByteLength 写入，严禁写死 64 字节或按 "col01" 路径硬过滤！
+    ///   2. 同时支持 USB 有线、树莓派 Pico 2 W (DS5Dongle) 与 HauteAdapter 无线桥接器；
+    ///      保持独立双句柄读写（支持单句柄回退）+ 0x05 出厂/固件预标定 IMU 读取。
+    /// </summary>
     public sealed class DualSenseHid : IDisposable
     {
         const int VID_SONY = 0x054C;
@@ -681,7 +689,10 @@ namespace DS5WD
                 _readHandle = new IntPtr(-1);
                 _writeHandle = new IntPtr(-1);
                 if (r.ToInt64() != -1 && r != w)
+                {
+                    try { CancelIoEx(r, IntPtr.Zero); } catch { }
                     try { CloseHandle(r); } catch { }
+                }
                 if (w.ToInt64() != -1)
                     try { CloseHandle(w); } catch { }
             }
@@ -760,6 +771,46 @@ namespace DS5WD
 
         /// <summary>十段分区反馈（兼容旧签名）。</summary>
         public static TriggerEffect PerZone(byte[] strengths10) => FeedbackZones(strengths10);
+
+        /// <summary>
+        /// 硬件原生十段式分区震动（DualSense 官方 Opcode 0x26 / MultiplePositionVibration）：
+        ///   · amplitudes10：10 个行程区间（0%..100%）各自的振幅等级（0=不震，1–8=由极轻到强）；
+        ///   · frequencyHz：全局震动频率（Hz，1–255）；
+        ///   · 仅对激活区间输出微震动、无硬顶手阻力，且可让最后区间（Zone 9，90%–100%）为 0，实现按到最大自动停震！
+        /// </summary>
+        public static TriggerEffect VibrationZones(byte[] amplitudes10, byte frequencyHz)
+        {
+            if (frequencyHz == 0 || amplitudes10 == null || amplitudes10.Length < 10)
+                return Off();
+
+            ushort mask = 0;
+            uint packed = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                byte a = amplitudes10[i];
+                if (a > 0)
+                {
+                    mask |= (ushort)(1 << i);
+                    uint val = (uint)Math.Min(7, a - 1); // 协议内 0..7 对应 1..8 级振幅
+                    packed |= (val & 0x07u) << (i * 3);
+                }
+            }
+
+            if (mask == 0) return Off();
+
+            var e = new TriggerEffect { Mode = 0x26 };
+            e.Args[0] = (byte)(mask & 0xFF);
+            e.Args[1] = (byte)((mask >> 8) & 0xFF);
+            e.Args[2] = (byte)(packed & 0xFF);
+            e.Args[3] = (byte)((packed >> 8) & 0xFF);
+            e.Args[4] = (byte)((packed >> 16) & 0xFF);
+            e.Args[5] = (byte)((packed >> 24) & 0xFF);
+            e.Args[6] = 0x00;
+            e.Args[7] = 0x00;
+            e.Args[8] = frequencyHz;
+            e.Args[9] = 0x00;
+            return e;
+        }
 
         internal void CopyArgs(byte[] dest, int offset)
         {

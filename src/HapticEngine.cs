@@ -263,11 +263,22 @@ namespace DS5WD
                 _direct.SetContinuousEngine(engineAmp, engineHz, harmonic2, harmonic3, roadAmp, roadRoughness);
         }
 
-        /// <summary>淡出关闭连续引擎轨（下车或切后台时调用）。</summary>
+        /// <summary>更新 GTA 6 风格驾驶 L2/R2 半程手柄本体变频微震轨（支持次谐波比例与脉冲频率）。</summary>
+        public void SetPedalMicroVib(float leftAmp, float rightAmp, float freqHz, float subHarmonicMix = 0.30f, float pulseHz = 20f)
+        {
+            if (!_started) return;
+            if (_direct != null && _direct.IsRunning)
+                _direct.SetPedalMicroVib(leftAmp, rightAmp, freqHz, subHarmonicMix, pulseHz);
+        }
+
+        /// <summary>淡出关闭连续引擎轨与踏板微震轨（下车或切后台时调用）。</summary>
         public void StopContinuousEngine()
         {
             if (_direct != null && _direct.IsRunning)
+            {
                 _direct.SetContinuousEngine(0f, 45f, 0.2f, 0.1f, 0f, 0.3f);
+                _direct.SetPedalMicroVib(0f, 0f, 95f, 0.30f, 18f);
+            }
         }
 
         /// <summary>撞车/爆炸瞬间短暂压低背景引擎轨，让冲击感像重锤一样突出。</summary>

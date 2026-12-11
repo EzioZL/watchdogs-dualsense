@@ -72,6 +72,7 @@ namespace DS5WD
         int _stillFrames;
 
         // ── 滤波与激活状态 ──
+        volatile bool _pendingReset;
         float _filtH, _filtV;
         bool _wasActive;
         long _activeSinceMs;
@@ -98,9 +99,15 @@ namespace DS5WD
             ResetBias();
         }
 
-        /// <summary>重置动态零偏并重新触发静止自校准。</summary>
+        /// <summary>请求重置动态零偏并重新触发静止自校准（线程安全，交由输入线程下一帧执行）。</summary>
         public void ResetBias()
         {
+            _pendingReset = true;
+        }
+
+        void ApplyPendingResetOnInputThread()
+        {
+            _pendingReset = false;
             _dynBiasX = 0f;
             _dynBiasY = 0f;
             _dynBiasZ = 0f;
@@ -155,6 +162,7 @@ namespace DS5WD
         {
             outStickX = 0f;
             outStickY = 0f;
+            if (_pendingReset) ApplyPendingResetOnInputThread();
 
             // 1. 无论是否开启，先换算出物理角速度并持续做后台静止零偏追踪
             //    这样玩家随时在配置里打开或按下 L2 时，零点永远已经校好！
@@ -220,10 +228,10 @@ namespace DS5WD
                 _mouseRemY = 0f;
             }
 
-            // 原生鼠标模式 + ViGEm 在线 + 按住 L2 举枪时：
-            // 用鼠标右键替代 L2、左键替代 R2、WASD 替代左摇杆，并静默虚拟手柄全部摇杆与扳机，
-            // 让游戏在举枪瞄准期间 100% 锁定在纯净键鼠管线，彻底消灭 Mixed-Input 切换卡顿！
-            bool wantHijack = OutputMode == GyroOutputMode.Mouse && canHijackTriggers && (s.L2 >= L2Threshold);
+            // 原生鼠标模式 + ViGEm 在线 + 步行按住 L2 举枪时：
+            // 用鼠标右键替代 L2、左键替代 R2、WASD 替代左摇杆，并静默虚拟手柄全部摇杆与扳机；
+            // 车内 L2 为刹车/倒车，绝不劫持为鼠标右键与 WASD！
+            bool wantHijack = OutputMode == GyroOutputMode.Mouse && canHijackTriggers && !inVehicle && (s.L2 >= L2Threshold);
             if (wantHijack)
             {
                 if (!_virtualRmbHeld)
@@ -532,59 +540,69 @@ namespace DS5WD
             public ushort wParamH;
         }
 
+        static readonly object _sendLock = new object();
         static readonly INPUT[] _mouseBuf = new INPUT[1];
 
         static void SendMouseMove(int dx, int dy)
         {
-            _mouseBuf[0] = new INPUT
+            lock (_sendLock)
             {
-                type = INPUT_MOUSE,
-                u = new InputUnion
+                _mouseBuf[0] = new INPUT
                 {
-                    mi = new MOUSEINPUT
+                    type = INPUT_MOUSE,
+                    u = new InputUnion
                     {
-                        dx = dx,
-                        dy = dy,
-                        dwFlags = MOUSEEVENTF_MOVE
+                        mi = new MOUSEINPUT
+                        {
+                            dx = dx,
+                            dy = dy,
+                            dwFlags = MOUSEEVENTF_MOVE
+                        }
                     }
-                }
-            };
-            SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+                };
+                SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+            }
         }
 
         static void SendMouseButton(uint flag)
         {
-            _mouseBuf[0] = new INPUT
+            lock (_sendLock)
             {
-                type = INPUT_MOUSE,
-                u = new InputUnion
+                _mouseBuf[0] = new INPUT
                 {
-                    mi = new MOUSEINPUT
+                    type = INPUT_MOUSE,
+                    u = new InputUnion
                     {
-                        dwFlags = flag
+                        mi = new MOUSEINPUT
+                        {
+                            dwFlags = flag
+                        }
                     }
-                }
-            };
-            SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+                };
+                SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+            }
         }
 
         static void SetScanKey(ushort scanCode, ref bool held, bool wantDown)
         {
-            if (held == wantDown) return;
-            held = wantDown;
-            _mouseBuf[0] = new INPUT
+            lock (_sendLock)
             {
-                type = INPUT_KEYBOARD,
-                u = new InputUnion
+                if (held == wantDown) return;
+                held = wantDown;
+                _mouseBuf[0] = new INPUT
                 {
-                    ki = new KEYBDINPUT
+                    type = INPUT_KEYBOARD,
+                    u = new InputUnion
                     {
-                        wScan = scanCode,
-                        dwFlags = wantDown ? KEYEVENTF_SCANCODE : (KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP)
+                        ki = new KEYBDINPUT
+                        {
+                            wScan = scanCode,
+                            dwFlags = wantDown ? KEYEVENTF_SCANCODE : (KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP)
+                        }
                     }
-                }
-            };
-            SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+                };
+                SendInput(1, _mouseBuf, Marshal.SizeOf(typeof(INPUT)));
+            }
         }
 
         static float Clamp(float v, float lo, float hi) => v < lo ? lo : (v > hi ? hi : v);

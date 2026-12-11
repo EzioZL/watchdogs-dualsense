@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.1.0";
+        const string Version = "1.1.1";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -604,11 +604,11 @@ namespace DS5WD
             }
             _idleReleased = false;
 
-            // ── 载具模式：GTA5 次世代全行程渐进油门 + 自动倒挡识别 L2 ──
+            // ── 载具模式：全程均匀轻阻 L2/R2 扳机（半程以上变频微震由手柄本体音圈 VehicleHaptics 独立负责）──
             VehicleTriggers.UpdateGear(state.InVehicle, state.Speed, _curR2, _curL2);
             if (state.InVehicle)
             {
-                if (now - _lastTriggerUpdateMs > 32)
+                if (now - _lastTriggerUpdateMs > 24)
                 {
                     _lastTriggerUpdateMs = now;
                     var vp = VehicleTriggers.For(state.VehicleName);

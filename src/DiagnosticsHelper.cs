@@ -367,8 +367,7 @@ namespace DS5WD
                     {
                         string name = d.FriendlyName;
                         bool isDef = d.ID == defId;
-                        bool isDs = name.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0
-                                 || name.IndexOf("Wireless Controller", StringComparison.OrdinalIgnoreCase) >= 0;
+                        bool isDs = HapticEngine.IsDualSenseAudioDevice(d, out bool byHwId);
                         if (!isDef && !isDs) continue;
 
                         string fmt = "unknown";
@@ -379,7 +378,7 @@ namespace DS5WD
                         }
                         catch (Exception ex) { fmt = $"MixFormat err: {ex.Message}"; }
 
-                        string tag = (isDs ? "[DualSense]" : "") + (isDef ? "[Default]" : "");
+                        string tag = (isDs ? (byHwId ? "[DualSense/HwID]" : "[DualSense/Name]") : "") + (isDef ? "[Default]" : "");
                         sb.AppendLine($"  {tag} {name}  |  {fmt}");
                     }
                     catch { }
