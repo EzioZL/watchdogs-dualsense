@@ -39,7 +39,7 @@ namespace WatchDogsDS5
         string _gyroOutMode = "stick";
         string _gyroActMode = "l2";
         string _gyroSpaceMode = "hybrid";
-        const string SuiteVersion = "1.1.0";
+        const string SuiteVersion = "1.1.1";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;

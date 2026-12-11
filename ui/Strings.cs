@@ -57,7 +57,7 @@ namespace WatchDogsDS5
             ["vigem.st.miss"]    = ("未安装（推荐安装）", "Not Installed (Recommended)"),
 
             // Triggers & Haptics page
-            ["tr.card"]      = ("自适应扳机调校（8 档武器 + GTA6 两段式油门）", "Adaptive Triggers (8 Weapons + 2-Stage Gas)"),
+            ["tr.card"]      = ("自适应扳机调校（8 档武器 + 全程均匀驾驶踏板）", "Adaptive Triggers (8 Weapons + Smooth Uniform Driving Pedals)"),
             ["tr.str"]       = ("总扳机阻力倍率", "Trigger Resistance Scale"),
             ["tr.aim"]       = ("L2 举枪瞄准阻尼力度", "L2 Aim Resistance Force"),
             ["tr.preview"]   = ("实机扳机试手（选择武器体验 4 秒）", "Live Trigger Preview (4s Test)"),
