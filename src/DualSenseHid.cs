@@ -55,10 +55,14 @@ namespace DS5WD
 
         IntPtr _handle = new IntPtr(-1);
         byte[] _out = new byte[64];
+        int _inputReportLen = 64;
+        int _outputReportLen = 64;
 
         public bool IsOpen => _handle != new IntPtr(-1);
         public int ProductId { get; private set; }
         public string ProductName { get; private set; } = "";
+        public int InputReportLength => _inputReportLen;
+        public int OutputReportLength => _outputReportLen;
         public string LastError { get; private set; } = "";
 
         public sealed class HidDeviceDiag
@@ -90,6 +94,8 @@ namespace DS5WD
         const int O_RED = 45, O_GREEN = 46, O_BLUE = 47;
 
         static bool IsSupportedDualSensePid(ushort pid) => pid == PID_DUALSENSE || pid == PID_DUALSENSE_EDGE;
+        // 标准 DualSense (0x0CE6) USB 输出报告 0x02 为 48 字节，DualSense Edge (0x0DF2) 为 64 字节（所有字段均在 0..47 内）
+        static bool IsSupportedUsbOutputLen(ushort len) => len >= 48 && len <= 64;
 
         /// <summary>枚举本机所有 Sony (VID=0x054C) HID 接口并返回详细诊断信息（不持有句柄）。</summary>
         public static List<HidDeviceDiag> EnumerateSonyHidDiagnostics(bool testReadWrite = true)
@@ -194,14 +200,14 @@ namespace DS5WD
                         {
                             diag.Note = "蓝牙 HID 模式 (OutLen=78)，请改用 USB 线直连以启用完整触觉与扬声器";
                         }
-                        else if (diag.OutputReportLength != 64)
+                        else if (!IsSupportedUsbOutputLen(diag.OutputReportLength))
                         {
                             diag.Note = $"非常规输出报告长度 (OutLen={diag.OutputReportLength})";
                         }
                         else
                         {
                             diag.IsMatch = true;
-                            diag.Note = "匹配 USB DualSense 主接口";
+                            diag.Note = $"匹配 USB DualSense 主接口 (OutLen={diag.OutputReportLength})";
                         }
 
                         if (testReadWrite && diag.IsMatch)
@@ -272,6 +278,8 @@ namespace DS5WD
                         bool gotAttr = HidD_GetAttributes(probe, out attr);
 
                         bool isGamepadUsb = false;
+                        int matchedInLen = 64;
+                        int matchedOutLen = 64;
                         var sb = new StringBuilder(256);
                         if (gotAttr && attr.VendorID == VID_SONY)
                         {
@@ -290,8 +298,12 @@ namespace DS5WD
                                             && caps.UsagePage == HID_USAGE_PAGE_GENERIC
                                             && caps.Usage == HID_USAGE_GAMEPAD)
                                         {
-                                            if (caps.OutputReportByteLength == 64)
+                                            if (IsSupportedUsbOutputLen(caps.OutputReportByteLength))
+                                            {
                                                 isGamepadUsb = true;
+                                                matchedInLen = caps.InputReportByteLength > 0 ? caps.InputReportByteLength : 64;
+                                                matchedOutLen = caps.OutputReportByteLength;
+                                            }
                                             else if (caps.OutputReportByteLength == 78)
                                                 btSeen++;
                                         }
@@ -311,6 +323,8 @@ namespace DS5WD
                             continue;
                         }
 
+                        _inputReportLen = matchedInLen;
+                        _outputReportLen = matchedOutLen;
                         ProductId = attr.ProductID;
                         string name = sb.ToString().Trim();
                         ProductName = !string.IsNullOrEmpty(name)
@@ -341,19 +355,21 @@ namespace DS5WD
         {
             read = 0;
             if (!IsOpen) return false;
-            return ReadFile(_handle, buffer, 64, out read, IntPtr.Zero);
+            int len = Math.Min(buffer.Length, _inputReportLen);
+            return ReadFile(_handle, buffer, len, out read, IntPtr.Zero);
         }
 
         void Write(byte[] report)
         {
             if (!IsOpen) return;
             int w;
-            WriteFile(_handle, report, 64, out w, IntPtr.Zero);
+            int len = Math.Min(report.Length, _outputReportLen);
+            WriteFile(_handle, report, len, out w, IntPtr.Zero);
         }
 
         byte[] NewReport()
         {
-            Array.Clear(_out, 0, 64);
+            Array.Clear(_out, 0, _out.Length);
             _out[O_ID] = 0x02;
             return _out;
         }

@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.0.1";
+        const string Version = "1.0.2";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -208,7 +208,7 @@ namespace DS5WD
                 try { _logTee?.Dispose(); } catch { }
                 return;
             }
-            Console.WriteLine($"手柄　　：{_hid.ProductName} (PID=0x{_hid.ProductId:X4})");
+            Console.WriteLine($"手柄　　：{_hid.ProductName} (PID=0x{_hid.ProductId:X4}, OutLen={_hid.OutputReportLength})");
 
             // 虚拟 Xbox 手柄：把 DualSense 翻译成 XInput，游戏不用 Steam Input 也能认
             // 默认关闭——只在游戏既认不出手柄、又不想靠 Steam Input 时才开
