@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.1.0 (2026-12-11)
+
+### Added
+- **Optional Gyro Aiming for Shooting (`GyroAimController`, Off by Default)**: Full-featured motion aiming card in **Touchpad & Controls** compatible with **Standard DualSense (`0x0CE6`) & DualSense Edge (`0x0DF2`)**, **Vanilla Watch Dogs 1, Windy City / Modpacks, and Mod-Free Standalone mode**:
+  - **Factory IMU `0x05` Calibration & Auto-Zero**: Reads Sony's USB Feature Report `0x05` calibration table on classic DualSense and recognizes firmware pre-calibrated IMU (`0.0625°/s`) on DualSense Edge, combined with continuous stillness auto-zero drift tracking.
+  - **Dual Output Engines**:
+    - **Virtual Right Stick · Anti-Deadzone (Recommended)**: Circular anti-deadzone compensation (`18%` default) with stick-blend fadeout and adaptive jitter smoothing — zero KB/M HUD icon flicker and retains native aim assist.
+    - **Native Mouse · 1:1 Zero-Deadzone**: 600 Hz raw `SendInput` sub-pixel output using the controller's hardware 3 MHz `SensorTimestamp`. While holding L2 to aim with ViGEm active, temporarily silences virtual gamepad axes/triggers and routes aim/fire/movement cleanly via native RMB/LMB/WASD + unified mouse stream, eliminating Watch Dogs 1's notorious mixed-input stutter.
+  - **Fine-Grained Controls & Live Hot-Reload**: Configurable activation (`Hold L2` / `Always On`), horizontal space (`Hybrid Yaw+Roll` / `Yaw Only` / `Roll Only`), independent X/Y sensitivity, anti-deadzone, jitter smoothing, X/Y invert, and optional in-vehicle L2 aiming. `DS5Engine` now hot-reloads `config.ini` within ~600 ms with no restart required.
+- **Control Hub Single-Instance Guard & Tray Wakeup**: Launching `WatchDogs_DS5.exe` while it is already minimized to the system tray now brings the existing window to the foreground instead of spawning duplicate tray instances.
+
+### Improved
+- **USB Wired, Pico 2 W (`DS5Dongle`) & HauteAdapter Wireless Bridge Compatibility**:
+  - Split `DualSenseHid` into dedicated independent read and write handles (`_readHandle` + locked `_writeHandle`) with `AboveNormal` input thread priority, eliminating 600 Hz input stalls caused by 50 ms lightbar/trigger writes on Windows synchronous handles.
+  - Upgraded `HapticEngine` and `DualSenseMic` WASAPI endpoint discovery to match by USB hardware Instance ID (`VID_054C` + `PID_0CE6`/`PID_0DF2`) first (prioritizing 4-channel render endpoints) plus adapter name fallbacks (`DS5Dongle`, `HauteAdapter`), guaranteeing reliable 4ch HD haptics, speaker, and mic detection across wired USB and wireless USB bridge adapters.
+  - Disabled `ViGEmPad.AutoSubmitReport` in favor of full-state deduplication with a single atomic `SubmitReport()` per changed frame, reducing kernel IOCTL traffic by >85%.
+
 ## v1.0.3 (2026-12-11)
 
 ### Fixed

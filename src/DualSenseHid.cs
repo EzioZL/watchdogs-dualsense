@@ -20,6 +20,7 @@ namespace DS5WD
         [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(IntPtr h, out IntPtr ppd);
         [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr ppd);
         [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr ppd, out HIDP_CAPS caps);
+        [DllImport("hid.dll", SetLastError = true)] static extern bool HidD_GetFeature(IntPtr h, byte[] reportBuffer, int reportBufferLength);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr h, int f);
         [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref SP_DEVICE_INTERFACE_DATA did);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref SP_DEVICE_INTERFACE_DATA did, IntPtr det, int size, out int req, IntPtr dev);
@@ -53,17 +54,47 @@ namespace DS5WD
             public ushort NumberFeatureDataIndices;
         }
 
-        IntPtr _handle = new IntPtr(-1);
+        IntPtr _readHandle = new IntPtr(-1);
+        IntPtr _writeHandle = new IntPtr(-1);
+        readonly object _writeLock = new object();
         byte[] _out = new byte[64];
         int _inputReportLen = 64;
         int _outputReportLen = 64;
+        int _featureReportLen = 64;
 
-        public bool IsOpen => _handle != new IntPtr(-1);
+        public bool IsOpen => _readHandle != new IntPtr(-1) && _writeHandle != new IntPtr(-1);
         public int ProductId { get; private set; }
         public string ProductName { get; private set; } = "";
         public int InputReportLength => _inputReportLen;
         public int OutputReportLength => _outputReportLen;
+        public int FeatureReportLength => _featureReportLen;
         public string LastError { get; private set; } = "";
+
+        /// <summary>DualSense / DualSense Edge 出厂 IMU 陀螺仪校准参数（Feature Report 0x05）。</summary>
+        public struct ImuCalibration
+        {
+            public bool FromFactory;
+            public bool FirmwarePreCalibrated;
+            public short GyroPitchBias;
+            public short GyroYawBias;
+            public short GyroRollBias;
+            public float GyroPitchDegPerLsb;
+            public float GyroYawDegPerLsb;
+            public float GyroRollDegPerLsb;
+
+            public static ImuCalibration Default => new ImuCalibration
+            {
+                FromFactory = false,
+                FirmwarePreCalibrated = false,
+                GyroPitchBias = 0,
+                GyroYawBias = 0,
+                GyroRollBias = 0,
+                // DualSense 标准满量程 ±2000 deg/s → 2000 / 32768 ≈ 0.061035 deg/s per LSB
+                GyroPitchDegPerLsb = 2000f / 32768f,
+                GyroYawDegPerLsb   = 2000f / 32768f,
+                GyroRollDegPerLsb  = 2000f / 32768f,
+            };
+        }
 
         public sealed class HidDeviceDiag
         {
@@ -280,6 +311,7 @@ namespace DS5WD
                         bool isGamepadUsb = false;
                         int matchedInLen = 64;
                         int matchedOutLen = 64;
+                        int matchedFeatLen = 64;
                         var sb = new StringBuilder(256);
                         if (gotAttr && attr.VendorID == VID_SONY)
                         {
@@ -303,6 +335,7 @@ namespace DS5WD
                                                 isGamepadUsb = true;
                                                 matchedInLen = caps.InputReportByteLength > 0 ? caps.InputReportByteLength : 64;
                                                 matchedOutLen = caps.OutputReportByteLength;
+                                                matchedFeatLen = caps.FeatureReportByteLength > 0 ? caps.FeatureReportByteLength : 64;
                                             }
                                             else if (caps.OutputReportByteLength == 78)
                                                 btSeen++;
@@ -316,15 +349,26 @@ namespace DS5WD
 
                         if (!isGamepadUsb) continue;
 
-                        _handle = CreateFile(path, 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                        if (_handle.ToInt64() == -1)
+                        // 拆分独立读/写句柄（均开启 FILE_SHARE_READ|FILE_SHARE_WRITE）：
+                        // 彻底消除 600Hz 输入线程 ReadFile 与主线程 50ms 灯条/扳机 WriteFile 在同步单句柄上的内核串行阻塞！
+                        IntPtr wHandle = CreateFile(path, 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                        if (wHandle.ToInt64() == -1)
                         {
                             openDeniedErr = Marshal.GetLastWin32Error();
                             continue;
                         }
+                        IntPtr rHandle = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                        if (rHandle.ToInt64() == -1)
+                        {
+                            // 回退：若驱动不允许双句柄，共用同一句柄
+                            rHandle = wHandle;
+                        }
+                        _writeHandle = wHandle;
+                        _readHandle = rHandle;
 
                         _inputReportLen = matchedInLen;
                         _outputReportLen = matchedOutLen;
+                        _featureReportLen = matchedFeatLen;
                         ProductId = attr.ProductID;
                         string name = sb.ToString().Trim();
                         ProductName = !string.IsNullOrEmpty(name)
@@ -350,21 +394,109 @@ namespace DS5WD
             finally { SetupDiDestroyDeviceInfoList(set); }
         }
 
-        /// <summary>读取一个输入报告（阻塞）。返回 false 表示设备断开。</summary>
+        /// <summary>读取一个输入报告（阻塞，走独立读句柄，绝不被 WriteFile 阻塞）。返回 false 表示设备断开。</summary>
         public bool ReadInput(byte[] buffer, out int read)
         {
             read = 0;
             if (!IsOpen) return false;
             int len = Math.Min(buffer.Length, _inputReportLen);
-            return ReadFile(_handle, buffer, len, out read, IntPtr.Zero);
+            return ReadFile(_readHandle, buffer, len, out read, IntPtr.Zero);
+        }
+
+        /// <summary>
+        /// 读取 DualSense / DualSense Edge 出厂 IMU 校准表（USB Feature Report 0x05，41 字节有效负载）。
+        /// 遵循 Linux hid-playstation.c 规范，普通 DS5 (0x0CE6) 与 DSE (0x0DF2) 布局完全一致。
+        /// 读取失败或数据异常时自动回退到标准标称系数，绝不抛异常。
+        /// </summary>
+        public ImuCalibration ReadImuCalibration()
+        {
+            var cal = ImuCalibration.Default;
+            if (!IsOpen) return cal;
+
+            try
+            {
+                int bufLen = Math.Max(41, _featureReportLen);
+                var buf = new byte[bufLen];
+                buf[0] = 0x05;
+                bool ok;
+                lock (_writeLock) ok = HidD_GetFeature(_writeHandle, buf, buf.Length);
+                if (!ok)
+                    return cal;
+
+                static short I16(byte[] b, int off) => (short)(b[off] | (b[off + 1] << 8));
+
+                short pitchBias  = I16(buf, 1);
+                short yawBias    = I16(buf, 3);
+                short rollBias   = I16(buf, 5);
+                short pitchPlus  = I16(buf, 7);
+                short pitchMinus = I16(buf, 9);
+                short yawPlus    = I16(buf, 11);
+                short yawMinus   = I16(buf, 13);
+                short rollPlus   = I16(buf, 15);
+                short rollMinus  = I16(buf, 17);
+                short speedPlus  = I16(buf, 19);
+                short speedMinus = I16(buf, 21);
+
+                int pitchRange = pitchPlus - pitchMinus;
+                int yawRange   = yawPlus - yawMinus;
+                int rollRange  = rollPlus - rollMinus;
+
+                // DualSense Edge (0x0DF2) 与新版 Sony 固件在 MCU 内部已完成出厂预标定，
+                // 0x05 报告返回 Bias=(0,0,0), ±8192, Speed=(+1024, -1024)，对应 16 LSB/(deg/s) (0.0625 deg/s per LSB)。
+                if (speedPlus == 1024 && speedMinus == -1024
+                    && pitchRange == 16384 && yawRange == 16384 && rollRange == 16384)
+                {
+                    cal.FromFactory = true;
+                    cal.FirmwarePreCalibrated = true;
+                    cal.GyroPitchBias = pitchBias;
+                    cal.GyroYawBias = yawBias;
+                    cal.GyroRollBias = rollBias;
+                    cal.GyroPitchDegPerLsb = 1024f / 16384f; // 0.0625 deg/s per LSB
+                    cal.GyroYawDegPerLsb   = 1024f / 16384f;
+                    cal.GyroRollDegPerLsb  = 1024f / 16384f;
+                    return cal;
+                }
+
+                // 经典普通 DualSense (0x0CE6) 出厂逐轴标定表（speedPlus > 0 && speedMinus > 0）
+                int speed2x = speedPlus + speedMinus;
+                if (speed2x <= 0 || pitchRange <= 100 || yawRange <= 100 || rollRange <= 100)
+                    return cal;
+
+                float pScale = (float)speed2x / pitchRange;
+                float yScale = (float)speed2x / yawRange;
+                float rScale = (float)speed2x / rollRange;
+
+                // 合理性校验（正常 DualSense 约为 0.060..0.065 deg/s per LSB）
+                if (pScale < 0.02f || pScale > 0.15f
+                 || yScale < 0.02f || yScale > 0.15f
+                 || rScale < 0.02f || rScale > 0.15f)
+                    return cal;
+
+                cal.FromFactory = true;
+                cal.GyroPitchBias = pitchBias;
+                cal.GyroYawBias = yawBias;
+                cal.GyroRollBias = rollBias;
+                cal.GyroPitchDegPerLsb = pScale;
+                cal.GyroYawDegPerLsb = yScale;
+                cal.GyroRollDegPerLsb = rScale;
+                return cal;
+            }
+            catch
+            {
+                return cal;
+            }
         }
 
         void Write(byte[] report)
         {
             if (!IsOpen) return;
-            int w;
-            int len = Math.Min(report.Length, _outputReportLen);
-            WriteFile(_handle, report, len, out w, IntPtr.Zero);
+            lock (_writeLock)
+            {
+                if (!IsOpen) return;
+                int w;
+                int len = Math.Min(report.Length, _outputReportLen);
+                WriteFile(_writeHandle, report, len, out w, IntPtr.Zero);
+            }
         }
 
         byte[] NewReport()
@@ -544,8 +676,14 @@ namespace DS5WD
             if (IsOpen)
             {
                 try { ResetEffects(); SetLightbar(0, 0, 0); } catch { }
-                CloseHandle(_handle);
-                _handle = new IntPtr(-1);
+                IntPtr r = _readHandle;
+                IntPtr w = _writeHandle;
+                _readHandle = new IntPtr(-1);
+                _writeHandle = new IntPtr(-1);
+                if (r.ToInt64() != -1 && r != w)
+                    try { CloseHandle(r); } catch { }
+                if (w.ToInt64() != -1)
+                    try { CloseHandle(w); } catch { }
             }
         }
     }

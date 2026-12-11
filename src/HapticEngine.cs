@@ -91,28 +91,74 @@ namespace DS5WD
         /// <summary>扬声器最小间隔，防止事件轰炸。</summary>
         public int SpeakerCooldownMs = 120;
 
+        // PKEY_Device_InstanceId ({78c34fc8-104a-4aca-9ea4-524d52996e57}, 256)
+        static readonly PropertyKey PkeyDeviceInstanceId =
+            new PropertyKey(new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"), 256);
+
+        /// <summary>
+        /// 判断 WASAPI 音频端点是否属于 Sony DualSense / DualSense Edge（含 Pico 2 W DS5Dongle / HauteAdapter 无线桥接器）。
+        /// 优先匹配底层 USB 硬件 ID (VID_054C + PID_0CE6/0DF2)，再匹配设备显示名关键词。
+        /// </summary>
+        public static bool IsDualSenseAudioDevice(MMDevice d, out bool matchedByHardwareId)
+        {
+            matchedByHardwareId = false;
+            if (d == null) return false;
+
+            try
+            {
+                var ps = d.Properties;
+                if (ps != null && ps.Contains(PkeyDeviceInstanceId))
+                {
+                    string inst = ps[PkeyDeviceInstanceId].Value?.ToString() ?? "";
+                    if (inst.IndexOf("VID_054C", StringComparison.OrdinalIgnoreCase) >= 0
+                        && (inst.IndexOf("PID_0CE6", StringComparison.OrdinalIgnoreCase) >= 0
+                         || inst.IndexOf("PID_0DF2", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        matchedByHardwareId = true;
+                        return true;
+                    }
+                }
+            }
+            catch { }
+
+            string name = "";
+            try { name = d.FriendlyName ?? ""; } catch { }
+            if (name.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Wireless Controller", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("DS5Dongle", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("HauteAdapter", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+            return false;
+        }
+
         public bool Open(bool preferExclusive = false)
         {
             try
             {
                 var en = new MMDeviceEnumerator();
                 MMDevice target = null;
+                int bestScore = -1;
 
                 foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
                 {
-                    string name;
-                    try { name = d.FriendlyName; } catch { continue; }
-                    if (name.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) < 0
-                        && name.IndexOf("Wireless Controller", StringComparison.OrdinalIgnoreCase) < 0)
+                    if (!IsDualSenseAudioDevice(d, out bool byHwId))
                         continue;
 
+                    int score = byHwId ? 2 : 1;
                     try
                     {
                         var mf = d.AudioClient.MixFormat;
-                        if (mf.Channels == Channels) { target = d; break; }
-                        if (target == null) target = d;
+                        if (mf.Channels == Channels) score += 10; // 优先匹配 4 声道 (扬声器 + 左右触觉音圈)
                     }
-                    catch { if (target == null) target = d; }
+                    catch { }
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        target = d;
+                    }
                 }
 
                 if (target == null) { LastError = "未找到 DualSense 音频端点"; return false; }

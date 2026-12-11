@@ -36,7 +36,10 @@ namespace WatchDogsDS5
         bool _isExiting;
         bool _hardwareBusy;
         string _idleLightMode = "breath";
-        const string SuiteVersion = "1.0.3";
+        string _gyroOutMode = "stick";
+        string _gyroActMode = "l2";
+        string _gyroSpaceMode = "hybrid";
+        const string SuiteVersion = "1.1.0";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;
@@ -162,6 +165,28 @@ namespace WatchDogsDS5
                 enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
                 using var fs = File.Create(Path.Combine(outDir, names[i]));
                 enc.Save(fs);
+
+                // 触摸板页顺带滚到底部并预览开启态的体感射击卡片（不落盘 config.ini）
+                if (i == 3)
+                {
+                    bool prevGyro = ChkGyro.IsChecked == true;
+                    _suppressEvents = true;
+                    ChkGyro.IsChecked = true;
+                    UpdateGyroModeButtons();
+                    MainScroll?.ScrollToBottom();
+                    UpdateLayout();
+                    await Task.Delay(120);
+                    var rtb2 = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                        (int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    rtb2.Render(this);
+                    var enc2 = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc2.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb2));
+                    using (var fs2 = File.Create(Path.Combine(outDir, "04b_gyro.png")))
+                        enc2.Save(fs2);
+                    ChkGyro.IsChecked = prevGyro;
+                    UpdateGyroModeButtons();
+                    _suppressEvents = false;
+                }
             }
         }
 
@@ -307,8 +332,23 @@ namespace WatchDogsDS5
             SldTrAim.Value = Clamp(_cfg.GetInt("Triggers", "AimForce", 85), 30, 180);
             SldHaInt.Value = Clamp(_cfg.GetFloat("Haptics", "Intensity", 1.0f), 0.3, 2.0);
             SldHaNoise.Value = Clamp(_cfg.GetFloat("Haptics", "NoiseFloor", 0.06f), 0.01, 0.25);
+
+            // Gyro Aiming (optional, default off)
             ChkGyro.IsChecked = _cfg.GetBool("Gyro", "AimEnabled", false);
-            SldGyroSens.Value = Clamp(_cfg.GetFloat("Gyro", "Sensitivity", 1.0f), 0.3, 3.0);
+            _gyroOutMode = _cfg.GetString("Gyro", "OutputMode", "stick").ToLowerInvariant();
+            if (_gyroOutMode != "stick" && _gyroOutMode != "mouse") _gyroOutMode = "stick";
+            _gyroActMode = _cfg.GetString("Gyro", "Activation", "l2").ToLowerInvariant();
+            if (_gyroActMode != "l2" && _gyroActMode != "always") _gyroActMode = "l2";
+            _gyroSpaceMode = _cfg.GetString("Gyro", "Space", "hybrid").ToLowerInvariant();
+            if (_gyroSpaceMode != "hybrid" && _gyroSpaceMode != "yaw" && _gyroSpaceMode != "roll") _gyroSpaceMode = "hybrid";
+            float legacyGyroSens = _cfg.GetFloat("Gyro", "Sensitivity", 1.0f);
+            SldGyroSensX.Value = Clamp(_cfg.GetFloat("Gyro", "SensitivityX", legacyGyroSens), 0.2, 3.0);
+            SldGyroSensY.Value = Clamp(_cfg.GetFloat("Gyro", "SensitivityY", legacyGyroSens * 0.85f), 0.2, 3.0);
+            SldGyroAdz.Value = Clamp(_cfg.GetFloat("Gyro", "AntiDeadzone", 0.18f) * 100.0, 0, 35);
+            SldGyroSmooth.Value = Clamp(_cfg.GetFloat("Gyro", "Smoothing", 0.35f) * 100.0, 0, 90);
+            ChkGyroInvX.IsChecked = _cfg.GetBool("Gyro", "InvertX", false);
+            ChkGyroInvY.IsChecked = _cfg.GetBool("Gyro", "InvertY", false);
+            ChkGyroVeh.IsChecked = _cfg.GetBool("Gyro", "EnableInVehicle", false);
 
             // Speaker & Lightbar
             ChkSpEn.IsChecked = _cfg.GetBool("Speaker", "Enabled", true);
@@ -332,6 +372,7 @@ namespace WatchDogsDS5
 
             UpdateSliderReadouts();
             UpdateLbModeButtons();
+            UpdateGyroModeButtons();
             _suppressEvents = false;
         }
 
@@ -396,9 +437,21 @@ namespace WatchDogsDS5
                 sb.AppendLine($"VoiceLure={(ChkMicLure.IsChecked == true ? 1 : 0)}");
                 sb.AppendLine($"Threshold={micThresh.ToString("0.00", ic)}");
                 sb.AppendLine();
+                int gyroL2Thr = prev.GetInt("Gyro", "L2Threshold", 55);
                 sb.AppendLine("[Gyro]");
                 sb.AppendLine($"AimEnabled={(ChkGyro.IsChecked == true ? 1 : 0)}");
-                sb.AppendLine($"Sensitivity={SldGyroSens.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"OutputMode={_gyroOutMode}");
+                sb.AppendLine($"Activation={_gyroActMode}");
+                sb.AppendLine($"Space={_gyroSpaceMode}");
+                sb.AppendLine($"Sensitivity={SldGyroSensX.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"SensitivityX={SldGyroSensX.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"SensitivityY={SldGyroSensY.Value.ToString("0.00", ic)}");
+                sb.AppendLine($"AntiDeadzone={(SldGyroAdz.Value / 100.0).ToString("0.00", ic)}");
+                sb.AppendLine($"Smoothing={(SldGyroSmooth.Value / 100.0).ToString("0.00", ic)}");
+                sb.AppendLine($"InvertX={(ChkGyroInvX.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"InvertY={(ChkGyroInvY.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"EnableInVehicle={(ChkGyroVeh.IsChecked == true ? 1 : 0)}");
+                sb.AppendLine($"L2Threshold={gyroL2Thr}");
                 sb.AppendLine();
                 sb.AppendLine("[Touchpad]");
                 sb.AppendLine($"Enabled={(ChkTpEn.IsChecked == true ? 1 : 0)}");
@@ -452,7 +505,10 @@ namespace WatchDogsDS5
             ValTrAim.Text = ((int)Math.Round(SldTrAim.Value)).ToString(ic);
             ValHaInt.Text = SldHaInt.Value.ToString("0.00", ic) + "x";
             ValHaNoise.Text = SldHaNoise.Value.ToString("0.00", ic);
-            ValGyroSens.Text = SldGyroSens.Value.ToString("0.00", ic) + "x";
+            ValGyroSensX.Text = SldGyroSensX.Value.ToString("0.00", ic) + "x";
+            ValGyroSensY.Text = SldGyroSensY.Value.ToString("0.00", ic) + "x";
+            ValGyroAdz.Text = ((int)Math.Round(SldGyroAdz.Value)).ToString(ic) + "%";
+            ValGyroSmooth.Text = ((int)Math.Round(SldGyroSmooth.Value)).ToString(ic) + "%";
             ValSpVol.Text = ((int)Math.Round(SldSpVol.Value)).ToString(ic);
             ValSpGain.Text = SldSpGain.Value.ToString("0.00", ic) + "x";
             ValLbDepth.Text = SldLbDepth.Value.ToString("0.00", ic);
@@ -467,6 +523,74 @@ namespace WatchDogsDS5
                 UpdateLbModeButtons();
                 if (!_suppressEvents) SaveConfig(showToast: true);
             }
+        }
+
+        void ChkGyro_Click(object sender, RoutedEventArgs e)
+        {
+            UpdateGyroModeButtons();
+            if (!_suppressEvents) SaveConfig(showToast: true);
+        }
+
+        void BtnGyroOut_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string mode)
+            {
+                _gyroOutMode = mode;
+                UpdateGyroModeButtons();
+                if (!_suppressEvents) SaveConfig(showToast: true);
+            }
+        }
+
+        void BtnGyroAct_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string mode)
+            {
+                _gyroActMode = mode;
+                UpdateGyroModeButtons();
+                if (!_suppressEvents) SaveConfig(showToast: true);
+            }
+        }
+
+        void BtnGyroSpace_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string mode)
+            {
+                _gyroSpaceMode = mode;
+                UpdateGyroModeButtons();
+                if (!_suppressEvents) SaveConfig(showToast: true);
+            }
+        }
+
+        void UpdateGyroModeButtons()
+        {
+            if (!IsInitialized || PanelGyroOptions == null) return;
+            var activeBg = new MediaBrush(MediaColor.FromRgb(0x1D, 0x35, 0x57));
+            var activeBd = (MediaBrush)FindResource("CyanBrush");
+            var idleBg = new MediaBrush(MediaColor.FromRgb(0x18, 0x22, 0x34));
+            var idleBd = new MediaBrush(MediaColor.FromRgb(0x28, 0x38, 0x54));
+
+            void StyleBtn(Button b, bool active)
+            {
+                b.Background = active ? activeBg : idleBg;
+                b.BorderBrush = active ? activeBd : idleBd;
+            }
+
+            StyleBtn(BtnGyroOutStick, _gyroOutMode == "stick");
+            StyleBtn(BtnGyroOutMouse, _gyroOutMode == "mouse");
+            StyleBtn(BtnGyroActL2, _gyroActMode == "l2");
+            StyleBtn(BtnGyroActAlways, _gyroActMode == "always");
+            StyleBtn(BtnGyroSpHybrid, _gyroSpaceMode == "hybrid");
+            StyleBtn(BtnGyroSpYaw, _gyroSpaceMode == "yaw");
+            StyleBtn(BtnGyroSpRoll, _gyroSpaceMode == "roll");
+
+            bool en = ChkGyro.IsChecked == true;
+            PanelGyroOptions.IsEnabled = en;
+            PanelGyroOptions.Opacity = en ? 1.0 : 0.45;
+
+            bool stickMode = _gyroOutMode == "stick";
+            PanelGyroAdz.IsEnabled = en && stickMode;
+            PanelGyroAdz.Opacity = stickMode ? 1.0 : 0.40;
+            TxtGyroOutHint.Text = Strings.T(stickMode ? "gy.hint.stick" : "gy.hint.mouse");
         }
 
         void UpdateLbModeButtons()
@@ -1480,7 +1604,16 @@ namespace WatchDogsDS5
             SldHaInt.Value = 1.0;
             SldHaNoise.Value = 0.06;
             ChkGyro.IsChecked = false;
-            SldGyroSens.Value = 1.0;
+            _gyroOutMode = "stick";
+            _gyroActMode = "l2";
+            _gyroSpaceMode = "hybrid";
+            SldGyroSensX.Value = 1.0;
+            SldGyroSensY.Value = 0.85;
+            SldGyroAdz.Value = 18;
+            SldGyroSmooth.Value = 35;
+            ChkGyroInvX.IsChecked = false;
+            ChkGyroInvY.IsChecked = false;
+            ChkGyroVeh.IsChecked = false;
             ChkSpEn.IsChecked = true;
             SldSpVol.Value = 100;
             SldSpGain.Value = 1.0;
@@ -1491,6 +1624,7 @@ namespace WatchDogsDS5
             SldTpDead.Value = 140;
             UpdateSliderReadouts();
             UpdateLbModeButtons();
+            UpdateGyroModeButtons();
             _suppressEvents = false;
             SaveConfig(showToast: true);
         }
@@ -1544,8 +1678,6 @@ namespace WatchDogsDS5
             TxtHaCard.Text = Strings.T("ha.card");
             TxtHaInt.Text = Strings.T("ha.int");
             TxtHaNoise.Text = Strings.T("ha.noise");
-            TxtHaGyro.Text = Strings.T("ha.gyro");
-            TxtHaGyroDesc.Text = Strings.T("ha.gyro.d");
             TxtHaTest.Text = Strings.T("ha.test");
             BtnHaPistol.Content = Strings.T("ha.t.pistol");
             BtnHaAk.Content = Strings.T("ha.t.ak");
@@ -1628,6 +1760,27 @@ namespace WatchDogsDS5
             TxtTpEn.Text = Strings.T("tp.en");
             TxtTpEnDesc.Text = Strings.T("tp.en.d");
             TxtTpDead.Text = Strings.T("tp.dead");
+
+            TxtGyroCard.Text = Strings.T("gy.card");
+            TxtGyroCardDesc.Text = Strings.T("gy.card.d");
+            TxtGyroOutLabel.Text = Strings.T("gy.out");
+            BtnGyroOutStick.Content = Strings.T("gy.out.stick");
+            BtnGyroOutMouse.Content = Strings.T("gy.out.mouse");
+            TxtGyroActLabel.Text = Strings.T("gy.act");
+            BtnGyroActL2.Content = Strings.T("gy.act.l2");
+            BtnGyroActAlways.Content = Strings.T("gy.act.always");
+            TxtGyroSpaceLabel.Text = Strings.T("gy.space");
+            BtnGyroSpHybrid.Content = Strings.T("gy.sp.hybrid");
+            BtnGyroSpYaw.Content = Strings.T("gy.sp.yaw");
+            BtnGyroSpRoll.Content = Strings.T("gy.sp.roll");
+            TxtGyroSensX.Text = Strings.T("gy.sx");
+            TxtGyroSensY.Text = Strings.T("gy.sy");
+            TxtGyroAdz.Text = Strings.T("gy.adz");
+            TxtGyroSmooth.Text = Strings.T("gy.smooth");
+            TxtGyroInvX.Text = Strings.T("gy.invx");
+            TxtGyroInvY.Text = Strings.T("gy.invy");
+            TxtGyroVeh.Text = Strings.T("gy.veh");
+            UpdateGyroModeButtons();
 
             TxtStCard.Text = Strings.T("st.card");
             TxtStDir.Text = Strings.T("st.dir");

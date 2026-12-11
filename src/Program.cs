@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.0.3";
+        const string Version = "1.1.0";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -35,6 +35,7 @@ namespace DS5WD
         static FootstepHaptics _footstepHaptics;
         static TouchGestureRecognizer _touch = new TouchGestureRecognizer();
         static GestureDispatcher _gestures = new GestureDispatcher();
+        static GyroAimController _gyro = new GyroAimController();
         static ViGEmPad _vpad;
         static DualSenseMic _mic;
         static ScanBarDetector _scanBar;
@@ -73,6 +74,8 @@ namespace DS5WD
         static volatile float _curSteerNorm;
         static long _lastSpeakerCfgMs;
         static long _lastModProbeMs;
+        static long _lastCfgWatchMs;
+        static DateTime _lastCfgWriteUtc = DateTime.MinValue;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern IntPtr GetForegroundWindow();
@@ -209,6 +212,16 @@ namespace DS5WD
                 return;
             }
             Console.WriteLine($"手柄　　：{_hid.ProductName} (PID=0x{_hid.ProductId:X4}, OutLen={_hid.OutputReportLength})");
+
+            // 读取普通 DualSense (0x0CE6) / DualSense Edge (0x0DF2) 出厂 IMU 0x05 标定表
+            var imuCal = _hid.ReadImuCalibration();
+            _gyro.SetCalibration(imuCal);
+            if (imuCal.FirmwarePreCalibrated)
+                Console.WriteLine($"体感校准：已识别固件预标定 IMU (Scale={imuCal.GyroYawDegPerLsb:F4}°/s) + 静止自动零偏归零");
+            else if (imuCal.FromFactory)
+                Console.WriteLine($"体感校准：已加载出厂 IMU 标定表 (Bias={imuCal.GyroPitchBias}/{imuCal.GyroYawBias}/{imuCal.GyroRollBias}, Scale={imuCal.GyroYawDegPerLsb:F5}°/s)");
+            else
+                Console.WriteLine("体感校准：使用标准 DualSense 标称系数 + 静止自动零偏归零");
 
             // 虚拟 Xbox 手柄：把 DualSense 翻译成 XInput，游戏不用 Steam Input 也能认
             // 默认关闭——只在游戏既认不出手柄、又不想靠 Steam Input 时才开
@@ -399,7 +412,7 @@ namespace DS5WD
             _haptics.PlayEvent(SpeakerEvent.FocusEnter, 0.7f);
             Thread.Sleep(120);
 
-            var inputThread = new Thread(InputLoop) { IsBackground = true, Name = "hid-input" };
+            var inputThread = new Thread(InputLoop) { IsBackground = true, Name = "hid-input", Priority = ThreadPriority.AboveNormal };
             inputThread.Start();
 
             long lastLog = 0;
@@ -419,6 +432,13 @@ namespace DS5WD
                 {
                     _lastSpeakerCfgMs = now;
                     try { _haptics.ApplySpeakerConfig(_hid); } catch { }
+                }
+
+                // 每 600ms 轻量检查 config.ini 修改时间：界面改完参数（如陀螺仪灵敏度/模式）免重启驱动即刻生效
+                if (now - _lastCfgWatchMs > 600)
+                {
+                    _lastCfgWatchMs = now;
+                    TryHotReloadConfig();
                 }
 
                 if (_verbose && now - lastLog > 1000)
@@ -666,6 +686,11 @@ namespace DS5WD
                 catch { }
             }
 
+            // 独立模式同样维护游戏前台状态，确保不装任何 Lua 插件的纯原版玩家也能使用体感射击
+            IsGameRunning(now);
+            _isForegroundNow = _gameRunning && IsGameForeground();
+            _inVehicleNow = false;
+
             // 未进入游戏世界（或在主菜单/加载界面）时，严禁提前给左右扳机加阻力！
             _isLiveInWorld = false;
             _isLoadingOrMenu = true;
@@ -742,8 +767,30 @@ namespace DS5WD
                 _curR2 = input.R2;
                 _curSteerNorm = (input.LeftStickX - 128f) / 127f;
 
-                // 转发给虚拟 Xbox 手柄（带可选 L2 陀螺仪微调）
-                _vpad?.Update(input, _inVehicleNow);
+                // 体感射击瞄准（默认关闭，可选）：
+                //   · 有 Lua 插件（原版 / Mod 版）：进世界且游戏在前台、非地图/暂停/读条时才启用；
+                //   · 纯独立模式（不装任何 Mod）：游戏在前台且未开地图/暂停时启用。
+                bool gyroActivePlay = _mode == Mode.WithMod
+                    ? (_isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu)
+                    : (_isForegroundNow && !_mapOrMenuOpen);
+
+                float rsxNorm = (input.RightStickX - 128f) / 127f;
+                float rsyNorm = (input.RightStickY - 128f) / 127f;
+                float rawRightStickMag = (float)Math.Sqrt(rsxNorm * rsxNorm + rsyNorm * rsyNorm);
+
+                bool canHijack = _vpad != null && _vpad.IsActive;
+                _gyro.Process(
+                    in input,
+                    now,
+                    gyroActivePlay,
+                    _inVehicleNow,
+                    rawRightStickMag,
+                    canHijack,
+                    out float gyroStickX,
+                    out float gyroStickY);
+
+                // 转发给虚拟 Xbox 手柄（带可选体感右摇杆抗死区叠加；原生鼠标模式举枪时静默 L2/R2 改由 RMB/LMB 接管，彻底零卡顿）
+                _vpad?.Update(input, gyroStickX, gyroStickY, mouseHijackingTriggers: _gyro.IsMouseHijackingTriggers);
 
                 // 同步 Mute 按钮与橙色静音灯
                 _mic?.UpdateMuteButton(input.Mute);
@@ -759,7 +806,10 @@ namespace DS5WD
                 // 物理按下触摸板时立刻重置滑动追踪，防止按压抬手时误判成点击或滑动
                 if (input.TouchpadClick) _touch.Reset();
 
-                if (_isForegroundNow && _isLiveInWorld)
+                bool mapTriggerAllowed = _mode == Mode.WithMod
+                    ? (_isForegroundNow && _isLiveInWorld)
+                    : _isForegroundNow;
+                if (mapTriggerAllowed)
                 {
                     if ((mapBtnNow && !lastMapBtn) || (input.Options && !lastOptions))
                     {
@@ -1096,6 +1146,7 @@ namespace DS5WD
         static void Shutdown()
         {
             Console.WriteLine("正在退出...");
+            try { _gyro?.ReleaseVirtualMouseButtons(); } catch { }
             try { TelemetryRecorder.Stop(); } catch { }
             try { _audioRouter?.Dispose(); } catch { }
             try { _scanBar?.Dispose(); } catch { }
@@ -1129,10 +1180,29 @@ namespace DS5WD
             }
         }
 
+        static void TryHotReloadConfig()
+        {
+            try
+            {
+                var cfgPath = ResolveConfigPath();
+                if (!File.Exists(cfgPath)) return;
+                var wt = File.GetLastWriteTimeUtc(cfgPath);
+                if (wt == _lastCfgWriteUtc) return;
+                LoadConfig(quiet: true);
+            }
+            catch { }
+        }
+
         /// <summary>加载 config.ini。找不到就用默认值，不影响运行。</summary>
-        static void LoadConfig()
+        static void LoadConfig(bool quiet = false)
         {
             var cfgPath = ResolveConfigPath();
+            try
+            {
+                if (File.Exists(cfgPath))
+                    _lastCfgWriteUtc = File.GetLastWriteTimeUtc(cfgPath);
+            }
+            catch { }
             var cfg = Config.Load(cfgPath);
 
             if (!_verbose)
@@ -1184,10 +1254,28 @@ namespace DS5WD
             }
             // 开启智能 Mid/Side 中置警员语音提取（过滤 3D 直升机桨叶与警笛，放行纯居中警用电台人声）
             _voiceRadioFilter = cfg.GetBool("Speaker", "VoiceRadioFilter", true);
-            if (_vpad != null)
+
+            // 体感射击瞄准（默认关闭，完全可选；兼容旧版 [Gyro] Sensitivity 配置键）
+            if (_gyro != null)
             {
-                _vpad.GyroAimEnabled = cfg.GetBool("Gyro", "AimEnabled", false);
-                _vpad.GyroSensitivity = cfg.GetFloat("Gyro", "Sensitivity", 1.0f);
+                bool prevEn = _gyro.Enabled;
+                _gyro.Enabled = cfg.GetBool("Gyro", "AimEnabled", false);
+                _gyro.OutputMode = GyroAimController.ParseOutputMode(cfg.GetString("Gyro", "OutputMode", "stick"));
+                _gyro.ActivationMode = GyroAimController.ParseActivationMode(cfg.GetString("Gyro", "Activation", "l2"));
+                _gyro.SpaceMode = GyroAimController.ParseSpaceMode(cfg.GetString("Gyro", "Space", "hybrid"));
+
+                float legacySens = cfg.GetFloat("Gyro", "Sensitivity", 1.0f);
+                _gyro.SensitivityX = cfg.GetFloat("Gyro", "SensitivityX", legacySens);
+                _gyro.SensitivityY = cfg.GetFloat("Gyro", "SensitivityY", legacySens * 0.85f);
+                _gyro.AntiDeadzone = cfg.GetFloat("Gyro", "AntiDeadzone", 0.18f);
+                _gyro.Smoothing    = cfg.GetFloat("Gyro", "Smoothing", 0.35f);
+                _gyro.InvertX      = cfg.GetBool("Gyro", "InvertX", false);
+                _gyro.InvertY      = cfg.GetBool("Gyro", "InvertY", false);
+                _gyro.EnableInVehicle = cfg.GetBool("Gyro", "EnableInVehicle", false);
+                _gyro.L2Threshold  = Math.Max(15, Math.Min(200, cfg.GetInt("Gyro", "L2Threshold", 55)));
+
+                // 从关切到开时重置一次滤波状态，保证起手干净
+                if (!prevEn && _gyro.Enabled) _gyro.ResetBias();
             }
 
             _gestures.Enabled = cfg.GetBool("Touchpad", "Enabled", true);
@@ -1204,7 +1292,8 @@ namespace DS5WD
             _gestures.KeyRadioPrev  = Config.ParseKey(cfg.GetString("Touchpad", "KeyRadioPrev", "1"), VK.Digit1);
             _gestures.KeyRadioNext  = Config.ParseKey(cfg.GetString("Touchpad", "KeyRadioNext", "2"), VK.Digit2);
 
-            Console.WriteLine($"配置文件：{(cfg.Loaded ? "已加载" : "未找到，用默认值")}");
+            if (!quiet)
+                Console.WriteLine($"配置文件：{(cfg.Loaded ? "已加载" : "未找到，用默认值")}");
         }
     }
 }

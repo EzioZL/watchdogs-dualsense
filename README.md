@@ -28,8 +28,8 @@ This open-source suite brings modern PlayStation 5 DualSense / DualSense Edge ha
 | **Adaptive Triggers** | **8-tier weapon archetypes** (Light/Heavy Pistol, SMG, Assault Rifle, LMG, Shotgun, Precision Sniper, Heavy Ordnance) with distinct L2 weapon-weight resistance and R2 trigger wall / full-auto mechanical kick. **2-stage GTA6-style vehicle throttle** with shift detents & progressive ABS brake. **0 ms instant trigger release** when opening the Map or Pause menu. |
 | **True 4ch HD LRA Haptics** | Drives the DualSense voice-coil actuators directly via 4-channel 48 kHz USB audio (no muddy ERM rumble). Includes a **`<2 ms` native XInput-to-LRA translator** (heavy car crashes, breakable light poles/props, two-stage baton melee punch) plus multi-layered recoil & bolt-reset impulses. |
 | **Exclusive Pad Speaker** | Custom XAudio2 ASI hook (`zDS5AudioRouter.asi`) routes incoming **phone callers & police dispatch radio exclusively to the DualSense speaker** (with Utterance Lock + 16s Call Session Memory), while keeping Aiden and street NPCs on your TV/main speakers. Plus synthesized **3-stage ctOS hacking chimes**. |
-| **PS5 Native Touchpad** | Pure controller input (zero accidental keyboard typing!): **Left-Half Click** = Chicago Map (0 ms trigger release), **Right-Half Click** = Smartphone, plus context-aware **On-Foot & In-Vehicle 4-way swipes**. |
-| **RGB Lightbar & Extras** | Dynamic ctOS Cyan, Hacking Bright Cyan, Focus Ice White, Combat Amber, Police Red/Blue Flash, and Critical Red + 5 white Player LEDs + synced Mic Mute orange LED + optional L2 Gyro fine-tuning & stealth blow-to-lure. |
+| **PS5 Native Touchpad & Gyro** | Pure controller input (zero accidental keyboard typing!): **Left-Half Click** = Chicago Map (0 ms trigger release), **Right-Half Click** = Smartphone, plus context-aware **On-Foot & In-Vehicle 4-way swipes**. Optional **Gyro Aiming for Shooting** (Off by default) with factory `0x05` IMU calibration, auto-zero, **Virtual Right Stick (Anti-Deadzone)** and **600 Hz Pure-KBM Native Mouse** dual engines, and live `config.ini` hot-reload. |
+| **RGB Lightbar & Extras** | Dynamic ctOS Cyan, Hacking Bright Cyan, Focus Ice White, Combat Amber, Police Red/Blue Flash, and Critical Red + 5 white Player LEDs + synced Mic Mute orange LED & optional stealth blow-to-lure. |
 | **Single-Entry Dark Hub** | Clean portable WPF control center (`WatchDogs_DS5.exe`) with system-tray hosting, live hardware preview (triggers, haptics, speaker, lightbar), instant **EN / 中文** switching, and **1-click game plugin install/uninstall**. |
 
 ---
@@ -55,7 +55,7 @@ This open-source suite brings modern PlayStation 5 DualSense / DualSense Edge ha
 
 ### Prerequisites
 - Windows 10 / 11 (64-bit)
-- PlayStation 5 **DualSense** or **DualSense Edge** connected via **USB cable** (USB is required for 4-channel LRA HD Haptics and built-in speaker audio)
+- PlayStation 5 **DualSense** or **DualSense Edge** connected via **USB cable**, or via a USB wireless bridge adapter in native DualSense mode (**Raspberry Pi Pico 2 W `DS5Dongle`**, **HauteAdapter**, etc. — required for 4-channel LRA HD Haptics and built-in speaker audio)
 - [.NET 6.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0)
 - [ViGEmBus Driver](https://github.com/nefarius/ViGEmBus/releases) (powers the built-in conflict-free Virtual Xbox 360 controller)
 

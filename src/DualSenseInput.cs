@@ -31,6 +31,8 @@ namespace DS5WD
         public byte L2, R2;
         public byte Buttons0, Buttons1, Buttons2, Buttons3;
         public short GyroX, GyroY, GyroZ;
+        public short AccelX, AccelY, AccelZ;
+        public uint SensorTimestamp;
         public TouchPoint Touch1;
         public TouchPoint Touch2;
 
@@ -71,9 +73,15 @@ namespace DS5WD
             s.Buttons3 = r[11];
 
             // USB 报告 0x01 陀螺仪原始角速度（int16 LE，offset 16..21）
+            // 加速度计（int16 LE，offset 22..27）与传感器时间戳（uint32 LE，offset 28..31）
+            // 普通 DualSense (0x0CE6) 与 DualSense Edge (0x0DF2) USB 输入报告布局完全一致
             s.GyroX = (short)(r[16] | (r[17] << 8));
             s.GyroY = (short)(r[18] | (r[19] << 8));
             s.GyroZ = (short)(r[20] | (r[21] << 8));
+            s.AccelX = (short)(r[22] | (r[23] << 8));
+            s.AccelY = (short)(r[24] | (r[25] << 8));
+            s.AccelZ = (short)(r[26] | (r[27] << 8));
+            s.SensorTimestamp = (uint)(r[28] | (r[29] << 8) | (r[30] << 16) | (r[31] << 24));
 
             s.Touch1 = ParseTouch(r, 33);
             s.Touch2 = ParseTouch(r, 37);

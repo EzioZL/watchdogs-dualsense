@@ -24,11 +24,11 @@ namespace DS5WD
         // 又不会像 10% 那样把微调瞄准的手感吃掉
         const float DeadZone = 0.03f;
 
-        /// <summary>是否在按住 L2 瞄准时叠加陀螺仪微调（索尼第一方标配可选特性）。</summary>
-        public bool GyroAimEnabled = false;
-        public float GyroSensitivity = 1.0f;
-
-        // 上一次的按钮位，用来避免每帧全量重写
+        // 上一次提交的完整手柄快照：关闭 AutoSubmitReport 后做全量去重，
+        // 一帧从 7 次内核 IOCTL 压成最多 1 次，并且静止/鼠标体感时绝不发多余 XInput 唤醒游戏切换输入源！
+        short _lastLx = short.MinValue, _lastLy = short.MinValue;
+        short _lastRx = short.MinValue, _lastRy = short.MinValue;
+        byte _lastL2 = 0xFF, _lastR2 = 0xFF;
         ushort _lastButtons = 0xFFFF;
 
         // 触控板手势合成的短按手柄按键（原生 XInput，不触发键盘切模式、绝不在桌面误打字！）
@@ -54,6 +54,7 @@ namespace DS5WD
             {
                 _client = new ViGEmClient();
                 _pad = _client.CreateXbox360Controller();
+                _pad.AutoSubmitReport = false;
                 _pad.FeedbackReceived += OnPadFeedback;
                 _pad.Connect();
                 _connected = true;
@@ -76,35 +77,44 @@ namespace DS5WD
             try { FeedbackReceived?.Invoke(e.LargeMotor, e.SmallMotor); } catch { }
         }
 
-        /// <summary>把一帧手柄状态推给虚拟手柄。</summary>
-        public void Update(DualSenseInput s, bool inVehicle = false)
+        /// <summary>
+        /// 把一帧手柄状态推给虚拟手柄。
+        /// gyroStickX/Y 为来自 GyroAimController 的可选右摇杆归一化偏移 ∈ [-1, 1]；
+        /// mouseHijackingTriggers 为 true 时，静默虚拟手柄的 L2/R2（改由原生鼠标右键/左键接管举枪开火），
+        /// 彻底避免《看门狗1》每帧读到 XInput L2=255 强行把输入源从鼠标拉回手柄导致卡顿！
+        /// </summary>
+        public void Update(DualSenseInput s, float gyroStickX = 0f, float gyroStickY = 0f, bool mouseHijackingTriggers = false)
         {
             if (!_connected) return;
 
             try
             {
-                _pad.SetAxisValue(Xbox360Axis.LeftThumbX, Stick(s.LeftStickX));
-                _pad.SetAxisValue(Xbox360Axis.LeftThumbY, StickInv(s.LeftStickY));
+                short lx = Stick(s.LeftStickX);
+                short ly = StickInv(s.LeftStickY);
 
                 int rx = Stick(s.RightStickX);
                 int ry = StickInv(s.RightStickY);
 
-                // 可选：步行按住 L2 瞄准时，将陀螺仪角速度柔和叠加到右摇杆实现微调
-                if (GyroAimEnabled && !inVehicle && s.L2 > 80)
+                // 可选：将 GyroAimController 经过出厂校准、自适应防抖与抗死区补偿后的偏移柔和叠加到右摇杆
+                if (gyroStickX != 0f || gyroStickY != 0f)
                 {
-                    float scale = 1.8f * GyroSensitivity;
-                    // DualSense 坐标系：GyroY 为左右偏航（左正右负），GyroX 为上下俯仰（上正下负）
-                    int gx = (int)(-s.GyroY * scale);
-                    int gy = (int)(s.GyroX * scale);
-                    if (Math.Abs(s.GyroY) > 18) rx = ClampShort(rx + gx);
-                    if (Math.Abs(s.GyroX) > 18) ry = ClampShort(ry + gy);
+                    rx = ClampShort(rx + (int)(gyroStickX * 32767f));
+                    ry = ClampShort(ry + (int)(gyroStickY * 32767f));
                 }
 
-                _pad.SetAxisValue(Xbox360Axis.RightThumbX, (short)rx);
-                _pad.SetAxisValue(Xbox360Axis.RightThumbY, (short)ry);
-
-                _pad.SetSliderValue(Xbox360Slider.LeftTrigger, s.L2);
-                _pad.SetSliderValue(Xbox360Slider.RightTrigger, s.R2);
+                byte l2 = s.L2;
+                byte r2 = s.R2;
+                if (mouseHijackingTriggers)
+                {
+                    // 原生鼠标举枪接管期间彻底静默虚拟手柄全部摇杆与扳机（走位/大转身/开火均由纯键鼠流承载），
+                    // 让《看门狗1》100% 锁在键鼠管线，实现与物理电竞鼠标完全一致的丝滑度！
+                    l2 = 0;
+                    r2 = 0;
+                    lx = 0;
+                    ly = 0;
+                    rx = 0;
+                    ry = 0;
+                }
 
                 ushort b = 0;
                 if (s.Cross) b |= Xbox360Button.A.Value;
@@ -149,11 +159,29 @@ namespace DS5WD
                         _pulseMask = 0;
                 }
 
-                if (b != _lastButtons)
-                {
-                    _pad.SetButtonsFull(b);
-                    _lastButtons = b;
-                }
+                short srx = (short)rx;
+                short sry = (short)ry;
+
+                // 全量变化检测：仅当本帧确实有任何轴/扳机/按键变动时，才批量提交 1 次内核报告
+                if (lx == _lastLx && ly == _lastLy
+                    && srx == _lastRx && sry == _lastRy
+                    && l2 == _lastL2 && r2 == _lastR2
+                    && b == _lastButtons)
+                    return;
+
+                _pad.SetAxisValue(Xbox360Axis.LeftThumbX, lx);
+                _pad.SetAxisValue(Xbox360Axis.LeftThumbY, ly);
+                _pad.SetAxisValue(Xbox360Axis.RightThumbX, srx);
+                _pad.SetAxisValue(Xbox360Axis.RightThumbY, sry);
+                _pad.SetSliderValue(Xbox360Slider.LeftTrigger, l2);
+                _pad.SetSliderValue(Xbox360Slider.RightTrigger, r2);
+                _pad.SetButtonsFull(b);
+                _pad.SubmitReport();
+
+                _lastLx = lx; _lastLy = ly;
+                _lastRx = srx; _lastRy = sry;
+                _lastL2 = l2; _lastR2 = r2;
+                _lastButtons = b;
             }
             catch
             {

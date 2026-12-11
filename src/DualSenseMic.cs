@@ -58,13 +58,10 @@ namespace DS5WD
                 MMDevice target = null;
                 foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
                 {
-                    string name;
-                    try { name = d.FriendlyName; } catch { continue; }
-                    if (name.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0
-                        || name.IndexOf("Wireless Controller", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (HapticEngine.IsDualSenseAudioDevice(d, out bool byHwId))
                     {
                         target = d;
-                        break;
+                        if (byHwId) break;
                     }
                 }
 
