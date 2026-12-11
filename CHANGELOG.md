@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.2 (2026-12-11)
+
+### Fixed
+- **Standard PS5 DualSense (`PID 0x0CE6`) 48-Byte USB Output Report Support (Fixes #1)**: Standard DualSense controllers report a 48-byte USB HID output report length (`OutLen=48`), whereas DualSense Edge (`PID 0x0DF2`) reports `OutLen=64`. `DualSenseHid` now accepts 48–64 byte USB output reports and writes the exact device-reported `OutputReportByteLength` (all control fields `O_ID..O_BLUE` fit within bytes `0..47`), fixing both detection failure and `WriteFile` rejection on standard DualSense controllers.
+- **Auto-Start Controller Name Display**: When `AutoStartEngine=1` is enabled, the Control Hub now completes one non-blocking HID probe before launching `DS5Engine.exe` so the detected controller name displays accurately in the UI and diagnostic reports.
+
 ## v1.0.1 (2026-12-11)
 
 ### Fixed
