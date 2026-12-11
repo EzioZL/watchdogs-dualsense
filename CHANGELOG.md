@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.1 (2026-12-11)
+
+### Changed
+- **PS5 Telemetry-Calibrated GTA 6 Driving Triggers & Controller Body Micro-Vibration (`VehicleTriggers` + `VehicleHaptics` + `WasapiDirectOut`)**:
+  - Calibrated directly against real PS5 DualSense USB HID (`0x02`) & 4-channel 48 kHz LRA audio captures (Muscle Car reference, scaled across all 7 vehicle classes: Sedan, Muscle, Sports, Offroad/SUV, Heavy, Bike, Boat).
+  - Replaced heavy brake pushback and ABS trigger buzz with ultra-light DualSense native `0x21` (`FeedbackZones`): smooth natural pull across `0%–70%`, subtle Level 1–2 tactile cues in `70%–100%` while moving forward, and automatic `0x05 Off` on L2 when stationary or reversing.
+  - Added a dedicated DualSense voice-coil (`ch2`/`ch3`) dual-peak (`90–154 Hz` primary + `0.5x` sub-harmonic on Muscle, scaled per class) mid-travel pedal micro-vibration layer (`48%–94%` press depth, RMS `0.020–0.042`), smoothly rising in frequency with press depth & gear RPM and fading cleanly to zero at full pull (`94%–100%`).
+
+### Fixed
+- **Gyro Aiming Thread Safety & In-Vehicle L2 Guard (`GyroAimController`)**: Added thread synchronization around `SendInput`, deferred `ResetBias()` cleanly onto the input loop thread, and prevented native mouse gyro from hijacking L2 (brake/reverse) while driving.
+- **Clean HID Shutdown (`DualSenseHid`)**: Calls `CancelIoEx` on the dedicated read handle before closing to prevent exit delays on certain USB/wireless bridge drivers.
+
 ## v1.1.0 (2026-12-11)
 
 ### Added

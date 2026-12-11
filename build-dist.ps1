@@ -2,7 +2,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File build-dist.ps1 [-Version 1.0.1]
 
 param(
-    [string]$Version = '1.0.3'
+    [string]$Version = '1.1.1'
 )
 
 $ErrorActionPreference = 'Stop'
