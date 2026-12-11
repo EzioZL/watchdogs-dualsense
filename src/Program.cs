@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.0.2";
+        const string Version = "1.0.3";
         static EngineLogTee _logTee;
 
         // 运行模式

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.3 (2026-12-11)
+
+### Fixed
+- **Setup & About Footer Button Clipping**: Replaced the single-row button strip in the Utilities card with a responsive `WrapPanel` + dedicated right-aligned version footer, preventing the 5th button (`Reset Defaults` / `恢复默认配置`) from clipping in both Chinese and English layouts.
+- **OTA Hot-Swap Subfolder Retry Hardening**: Updated `OtaUpdater.cs` hot-swap script (`apply_update.ps1`) to copy files recursively with per-file retry backoff (12 × 300 ms) for all subdirectories including `core\DS5Engine.exe`, preventing missed updates when file handles or antivirus scanners release slowly.
+
 ## v1.0.2 (2026-12-11)
 
 ### Fixed

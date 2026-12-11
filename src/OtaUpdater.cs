@@ -277,19 +277,21 @@ for ($i = 0; $i -lt 40; $i++) {
 Get-Process -Name 'DS5Engine' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
-Get-ChildItem -Path $SrcDir -Force | ForEach-Object {
-    if ($_.Name -ieq 'logs') { return }
-    $target = Join-Path $DstDir $_.Name
-    if ($_.PSIsContainer) {
-        Copy-Item -Path $_.FullName -Destination $DstDir -Recurse -Force
-    } else {
-        for ($r = 0; $r -lt 10; $r++) {
-            try {
-                Copy-Item -Path $_.FullName -Destination $target -Force -ErrorAction Stop
-                break
-            } catch {
-                Start-Sleep -Milliseconds 300
-            }
+$srcPrefix = $SrcDir.TrimEnd('\', '/')
+Get-ChildItem -Path $SrcDir -Recurse -File -Force | ForEach-Object {
+    $rel = $_.FullName.Substring($srcPrefix.Length).TrimStart('\', '/')
+    if ($rel -match '^(?i)logs(\\|/)') { return }
+    $target = Join-Path $DstDir $rel
+    $parent = Split-Path -Path $target -Parent
+    if ($parent -and -not (Test-Path $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+    for ($r = 0; $r -lt 12; $r++) {
+        try {
+            Copy-Item -Path $_.FullName -Destination $target -Force -ErrorAction Stop
+            break
+        } catch {
+            Start-Sleep -Milliseconds 300
         }
     }
 }

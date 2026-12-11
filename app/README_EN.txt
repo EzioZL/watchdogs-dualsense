@@ -1,6 +1,6 @@
 ================================================================
   Watch Dogs 1 × PlayStation 5 DualSense / DualSense Edge Suite
-  Full First-Party Grade Adaptation · v1.0.2
+  Full First-Party Grade Adaptation · v1.0.3
 ================================================================
 
 [Clean Single-Entry Layout]

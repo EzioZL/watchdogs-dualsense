@@ -863,21 +863,17 @@
 
                                     <!-- Utilities Card -->
                                     <Border Style="{StaticResource GlassCard}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Orientation="Horizontal">
-                                                <Button x:Name="BtnCheckUpdate" Content="检查更新" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource PsBlueBrush}" Margin="0,0,10,0" Click="BtnCheckUpdate_Click"/>
-                                                <Button x:Name="BtnExportDiag" Content="导出诊断日志" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource CyanBrush}" Margin="0,0,10,0" Click="BtnExportDiag_Click"/>
-                                                <Button x:Name="BtnOpenCfg" Content="编辑 config.ini" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenCfg_Click"/>
-                                                <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenDir_Click"/>
-                                                <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Click="BtnResetDef_Click"/>
-                                            </StackPanel>
-                                            <TextBlock x:Name="TxtAboutVersion" Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.2"
-                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
-                                        </Grid>
+                                        <StackPanel>
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Button x:Name="BtnCheckUpdate" Content="检查更新" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource PsBlueBrush}" Margin="0,0,10,8" Click="BtnCheckUpdate_Click"/>
+                                                <Button x:Name="BtnExportDiag" Content="导出诊断日志" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource CyanBrush}" Margin="0,0,10,8" Click="BtnExportDiag_Click"/>
+                                                <Button x:Name="BtnOpenCfg" Content="编辑 config.ini" Style="{StaticResource ChipButton}" Margin="0,0,10,8" Click="BtnOpenCfg_Click"/>
+                                                <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,8" Click="BtnOpenDir_Click"/>
+                                                <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Margin="0,0,0,8" Click="BtnResetDef_Click"/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="TxtAboutVersion" Text="Watch Dogs 1 · DualSense Suite v1.0.3"
+                                                       Foreground="{StaticResource TextMuted}" FontSize="11.5" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                                        </StackPanel>
                                     </Border>
                                 </StackPanel>
 
