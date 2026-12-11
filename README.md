@@ -61,7 +61,7 @@ This open-source suite brings modern PlayStation 5 DualSense / DualSense Edge ha
 
 ### 3-Step Installation
 1. **Disable Steam Input** for Watch Dogs (Steam → Right-click *Watch Dogs* → *Properties* → *Controller* → **Disable Steam Input**). Our built-in ViGEm pad takes over cleanly so Steam never overrides your lightbar or adaptive triggers.
-2. Download and extract `DS5WatchDogs-v1.0.0-win64.zip` from [Releases](../../releases), then launch **`WatchDogs_DS5.exe`**.
+2. Download and extract the latest `DS5WatchDogs-vX.Y.Z-win64.zip` from [Releases](../../releases), then launch **`WatchDogs_DS5.exe`**.
    - First time only: open **Setup & About**, verify your *Watch Dogs* root folder, and click **Install / Update Plugins** (deploys `ds5_bridge` and `zDS5AudioRouter.asi`).
 3. Return to **Dashboard**, click **Start Engine**, and launch *Watch Dogs 1*!
    - Closing the Hub minimizes it to the system tray while keeping the engine running; right-click the tray icon to exit completely.
@@ -114,7 +114,7 @@ With **.NET 6 SDK (x64)** installed, run from the repository root:
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-dist.ps1
 ```
-Output is staged cleanly to `dist\WatchDogs_DS5\` and zipped as `DS5WatchDogs-v1.0.0-win64.zip`.
+Output is staged cleanly to `dist\WatchDogs_DS5\` and zipped as `DS5WatchDogs-v<Version>-win64.zip`.
 
 ---
 

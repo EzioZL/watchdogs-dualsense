@@ -65,7 +65,7 @@
 
 ### 安装步骤
 1. 在 Steam 右键 *Watch Dogs* → **属性** → **控制器** → 选择 **「禁用 Steam 输入」**，由本套件内置 ViGEm 虚拟手柄接管，避免 Steam 抢占灯带和扳机。
-2. 在 [Releases](../../releases) 下载 `DS5WatchDogs-v1.0.0-win64.zip` 解压到任意位置，双击打开 **`WatchDogs_DS5.exe`**。
+2. 在 [Releases](../../releases) 下载最新版 `DS5WatchDogs-vX.Y.Z-win64.zip` 解压到任意位置，双击打开 **`WatchDogs_DS5.exe`**。
    - 首次使用请点左侧 **「插件部署与关于」**，确认游戏目录后点击 **「一键安装 / 更新游戏插件」**。
 3. 回到 **「控制台」** 点击 **「启动驱动」**，直接进游戏即可体验！
 
