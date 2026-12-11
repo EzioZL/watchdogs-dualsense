@@ -1501,6 +1501,8 @@ namespace WatchDogsDS5
         {
             Title = Strings.T("app.title");
             TxtAppTitle.Text = Strings.T("app.title");
+            TxtTitleVersion.Text = "v" + SuiteVersion;
+            TxtAboutVersion.Text = $"Watch Dogs 1 · DualSense Suite v{SuiteVersion}";
             TxtBrandSub.Text = Strings.T("app.brand.sub");
             BtnLang.Content = Strings.IsEn ? "中文" : "EN";
 

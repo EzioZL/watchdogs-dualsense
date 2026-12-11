@@ -51,7 +51,7 @@
                                        VerticalAlignment="Center"/>
                             <Border Background="#17243A" BorderBrush="#263B5E" BorderThickness="1" CornerRadius="6"
                                     Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v1.0.0" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtTitleVersion" Text="v1.0.2" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
 
@@ -875,7 +875,7 @@
                                                 <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenDir_Click"/>
                                                 <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Click="BtnResetDef_Click"/>
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.2"
+                                            <TextBlock x:Name="TxtAboutVersion" Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.2"
                                                        Foreground="{StaticResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
