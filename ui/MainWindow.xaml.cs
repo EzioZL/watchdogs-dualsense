@@ -36,7 +36,7 @@ namespace WatchDogsDS5
         bool _isExiting;
         bool _hardwareBusy;
         string _idleLightMode = "breath";
-        const string SuiteVersion = "1.0.1";
+        const string SuiteVersion = "1.0.2";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;
@@ -136,6 +136,7 @@ namespace WatchDogsDS5
 
             if (ChkAutoStart.IsChecked == true && !IsEngineRunning())
             {
+                await ProbeControllerOnceAsync();
                 StartEngine(silentToast: false);
             }
 
@@ -669,7 +670,9 @@ namespace WatchDogsDS5
                 RefreshViGEmStatus();
         }
 
-        async void ProbeControllerNonBlocking()
+        void ProbeControllerNonBlocking() => _ = ProbeControllerOnceAsync();
+
+        async Task ProbeControllerOnceAsync()
         {
             var (ok, name, err) = await Task.Run(() =>
             {

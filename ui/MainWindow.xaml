@@ -875,7 +875,7 @@
                                                 <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="BtnOpenDir_Click"/>
                                                 <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Click="BtnResetDef_Click"/>
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.1"
+                                            <TextBlock Grid.Column="1" Text="Watch Dogs 1 · DualSense Suite v1.0.2"
                                                        Foreground="{StaticResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
