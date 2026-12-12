@@ -39,7 +39,7 @@ namespace WatchDogsDS5
         string _gyroOutMode = "stick";
         string _gyroActMode = "l2";
         string _gyroSpaceMode = "hybrid";
-        const string SuiteVersion = "1.1.1";
+        const string SuiteVersion = "1.1.2";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;
@@ -892,7 +892,9 @@ namespace WatchDogsDS5
             }
 
             TxtGameState.Text = Strings.IsEn ? "Watch Dogs 1 Running" : "Watch Dogs 1 运行中";
-            TxtGameDetail.Text = "Standalone / Loading…";
+            TxtGameDetail.Text = Strings.IsEn
+                ? "Standalone Fallback (HD Rumble / Basic Triggers)"
+                : "独立兜底模式（基础 HD 震动 / 举枪扳机）";
         }
 
         void AnimTimer_Tick(object sender, EventArgs e)
@@ -1225,6 +1227,24 @@ namespace WatchDogsDS5
                 TxtAsiStatus.Text = Strings.IsEn ? "Installed (Update Available)" : "已安装（可更新至最新版）";
             else
                 TxtAsiStatus.Text = Strings.T("st.miss");
+
+            bool hasAsiLoader = false, hasNexusTools = false;
+            if (valid)
+                DiagnosticReport.CheckNexusToolsLoader(gameDir, out hasAsiLoader, out hasNexusTools, out _);
+
+            if (DotNexusInst != null && TxtNexusStatus != null)
+            {
+                DotNexusInst.Fill = (MediaBrush)FindResource(hasNexusTools ? "GreenBrush" : (hasAsiLoader ? "CyanBrush" : "AmberBrush"));
+                TxtNexusStatus.Text = !valid
+                    ? Strings.T("st.miss")
+                    : (hasNexusTools ? Strings.T("st.nt.ok") : (hasAsiLoader ? Strings.T("st.nt.asi") : Strings.T("st.nt.miss")));
+            }
+            if (BannerNexusWarn != null)
+            {
+                BannerNexusWarn.Visibility = (valid && !hasNexusTools) ? Visibility.Visible : Visibility.Collapsed;
+                if (TxtNexusWarnTitle != null) TxtNexusWarnTitle.Text = Strings.T("st.nt.warn.t");
+                if (TxtNexusWarnDesc != null) TxtNexusWarnDesc.Text = Strings.T("st.nt.warn.d");
+            }
 
             RefreshViGEmStatus();
         }

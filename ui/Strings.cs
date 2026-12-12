@@ -153,6 +153,11 @@ namespace WatchDogsDS5
             ["st.uninstall"] = ("卸载游戏插件", "Uninstall Plugins"),
             ["st.ok"]        = ("已安装并同步最新版", "Installed & Up-to-Date"),
             ["st.miss"]      = ("未安装", "Not Installed"),
+            ["st.nt.ok"]     = ("已就绪（可加载 Lua/ASI）", "Ready (Loads Lua & ASI)"),
+            ["st.nt.asi"]    = ("仅有 ASI（缺少 NexusTools）", "ASI Only (NexusTools Missing)"),
+            ["st.nt.miss"]   = ("未检测到（纯原版必装前置）", "Not Detected (Required for Vanilla)"),
+            ["st.nt.warn.t"] = ("未检测到 NexusTools 前置加载器（纯原版必看）", "NexusTools Mod Loader Not Detected (Vanilla Notice)"),
+            ["st.nt.warn.d"] = ("纯原版《看门狗 1》需先安装 TroploNexusTools（含 ASI 加载器）才会加载 ds5_bridge 与来电喇叭插件。未安装时套件会自动进入「独立兜底模式」：仍有基础 HD 音圈震动、L2/R2 举枪扳机与体感射击，但完整 8 档武器/GTA6 车感/专属电话喇叭与通缉灯效需安装前置后解锁。", "Vanilla Watch Dogs 1 requires TroploNexusTools (with ASI Loader) to run ds5_bridge and zDS5AudioRouter.asi. Without it, the suite automatically falls back to Standalone Mode (native XInput-to-HD LRA rumble, basic aim/fire triggers & gyro still work; install NexusTools for 8-tier weapons, driving triggers, pad-speaker calls & wanted LEDs)."),
             ["st.tips"]      = ("推荐搭配与最佳体验指南（第三方 Mod 请自行从 Nexus Mods 下载）", "Recommended Companion Mods & Tips"),
             ["st.tips.body"] = (
                 "• 请在 Steam 右键 Watch Dogs → 属性 → 控制器，选择「禁用 Steam 输入」，由本程序内置 ViGEm 接管。\n" +

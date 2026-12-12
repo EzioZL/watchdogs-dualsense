@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.1.1";
+        const string Version = "1.1.2";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -49,6 +49,10 @@ namespace DS5WD
         static volatile bool _isForegroundNow;
         static volatile bool _isLoadingOrMenu;
         static volatile bool _mapOrMenuOpen;
+        static volatile bool _standaloneActivePlay;
+        static long _lastNativeRumbleMs;
+        static long _lastPadInputMs;
+        static bool _standaloneNoticePrinted;
         static long _mapOpenedAtMs;
         static bool _mapAnchorCaptured;
         static float _mapOpenPosX, _mapOpenPosY;
@@ -286,7 +290,12 @@ namespace DS5WD
                 _vpad.FeedbackReceived += (large, small) =>
                 {
                     long nowMs = _appClock.ElapsedMilliseconds;
-                    bool playableNow = _isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu;
+                    if (large > 0 || small > 0) _lastNativeRumbleMs = nowMs;
+                    // 完整模式按 Lua 状态精准门控；独立兜底模式（纯原版未装 NexusTools / Lua 桥未上线）只要游戏在前台且未开地图/暂停，
+                    // 直接放行原生 <2ms XInput→HD 音圈震动转译（主菜单本身不发游戏震动，零误震，彻底解决纯原版进游戏无震动！）
+                    bool fullPlay = _isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu;
+                    bool fallbackPlay = !_isLiveInWorld && _isForegroundNow && !_mapOrMenuOpen;
+                    bool playableNow = fullPlay || fallbackPlay;
                     bool meleeWin = nowMs < _meleeWindowUntilMs;
                     bool firedRec = (nowMs - _lastFireTimeMs) < 260;
                     float spd = _vehicleHaptics?.CurrentSpeed ?? 0f;
@@ -314,8 +323,10 @@ namespace DS5WD
                 _audio.OnVoiceAudio = (buf, gain) => _haptics?.StreamVoiceToSpeaker(buf, gain);
                 _audio.OnFastImpact = (bassSpike, crunchSpike, trans, leftE, rightE) =>
                 {
-                    if (!_isLiveInWorld || !_isForegroundNow || _isLoadingOrMenu) return;
                     long nowMs = _appClock.ElapsedMilliseconds;
+                    bool fullPlay = _isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu;
+                    bool fallbackPlay = _standaloneActivePlay && (nowMs - _lastNativeRumbleMs < 25000 || nowMs - _lastFireTimeMs < 25000);
+                    if (!fullPlay && !fallbackPlay) return;
                     // 刚开枪 260ms 内，绝不把枪声当成撞车或落地
                     if (nowMs - _lastFireTimeMs < 260) return;
 
@@ -592,7 +603,17 @@ namespace DS5WD
                 }
             }
 
-            // ── 任何非游玩状态（进游戏前、加载中、主菜单、切后台、打开轮盘）：双扳机彻底松开！──
+            // ── 任何非游玩状态（进游戏前、加载中、主菜单、切后台、打开轮盘）：
+            // 若游戏正在前台运行但 Lua 状态桥未上线（例如原版未安装 NexusTools，或仅有过期旧状态文件），
+            // 自动启用独立兜底模式，确保原生震动、基础举枪扳机与音频爆发触觉始终在线！──
+            if (!live && fg && !_mapOrMenuOpen)
+            {
+                _standaloneActivePlay = true;
+                RunStandaloneFallbackTick(now);
+                return;
+            }
+            _standaloneActivePlay = false;
+
             if (!playable || state.WheelOpen)
             {
                 if (!_idleReleased)
@@ -686,21 +707,77 @@ namespace DS5WD
                 catch { }
             }
 
-            // 独立模式同样维护游戏前台状态，确保不装任何 Lua 插件的纯原版玩家也能使用体感射击
+            // 独立模式同样维护游戏前台状态，确保不装任何 Lua 插件的纯原版玩家也能使用基础 HD 震动、举枪扳机与体感射击
             IsGameRunning(now);
-            _isForegroundNow = _gameRunning && IsGameForeground();
+            bool fg = _gameRunning && IsGameForeground();
+            _isForegroundNow = fg;
             _inVehicleNow = false;
+            if (!fg) _mapOrMenuOpen = false;
 
-            // 未进入游戏世界（或在主菜单/加载界面）时，严禁提前给左右扳机加阻力！
             _isLiveInWorld = false;
-            _isLoadingOrMenu = true;
+            _isLoadingOrMenu = !fg || _mapOrMenuOpen;
+            _standaloneActivePlay = fg && !_mapOrMenuOpen;
+
             _lights.SetState(LightState.Idle);
             _lights.UpdatePlayerLeds(null, false);
             _lights.Tick();
-            if (!_idleReleased)
+
+            if (_standaloneActivePlay)
+            {
+                RunStandaloneFallbackTick(now);
+            }
+            else if (!_idleReleased)
             {
                 _hid.SetBothTriggers(TriggerEffect.Off(), TriggerEffect.Off());
                 _idleReleased = true;
+            }
+        }
+
+        /// <summary>
+        /// 独立兜底模式（纯原版未装 NexusTools 或 Lua 状态桥尚未上线时）：
+        ///   1. 平时保持双扳机 0 阻力（主菜单/跑步绝不顶手）；
+        ///   2. 一旦按住 L2 举枪即激活温和举枪阻尼 + 通用 R2 扳机墙，扣下 R2 触发清脆击发 HD 冲击；
+        ///   3. 原生 XInput 震动已在 FeedbackReceived 回调里 <2ms 全量转译为 HD 音圈波形；
+        ///   4. 仅在近期检测到游戏震动或举枪/操作活动后才放行音频爆发触觉，避免主菜单音乐误震。
+        /// </summary>
+        static void RunStandaloneFallbackTick(long now)
+        {
+            if (!_standaloneNoticePrinted)
+            {
+                _standaloneNoticePrinted = true;
+                Console.WriteLine("兜底模式：游戏已在前台运行，但尚未检测到 Lua 状态桥（纯原版需安装 NexusTools 才会加载 ds5_bridge）。");
+                Console.WriteLine("　　　　　已自动启用原生 <2ms HD 音圈震动转译、基础举枪扳机与音频爆发触觉，一旦 Lua 上线将自动无感热切至完整模式。");
+            }
+
+            // 音频爆发触觉仅在确认玩家近期有游戏震动或举枪开火活动时放行，避免主菜单背景音乐乱震
+            bool activeGameplayHint = (now - _lastNativeRumbleMs < 25000) || (now - _lastFireTimeMs < 25000);
+            if (activeGameplayHint && _audioHaptics != null)
+            {
+                _audioHaptics.InVehicle = false;
+                _audioHaptics.SuppressGeneralTransient = (now - _lastFireTimeMs < 280);
+                _audioHaptics.Update(now);
+            }
+
+            // 兜底举枪扳机：未按 L2 时彻底 0 阻力（主菜单/跑步绝不顶手）；按住 L2 举枪即给温和阻尼与清晰击发墙
+            bool r2Armed = _curL2 >= 24;
+            if (r2Armed != _lastR2Armed || now - _lastTriggerUpdateMs > 60)
+            {
+                _lastR2Armed = r2Armed;
+                _lastTriggerUpdateMs = now;
+                var fallbackProf = WeaponProfiles.For("Pistols.1911");
+                _currentProfile = fallbackProf;
+                if (r2Armed)
+                {
+                    var r2Effect = fallbackProf.Build();
+                    var l2Effect = AimTrigger.BuildForWeapon(fallbackProf, true);
+                    _hid.SetBothTriggers(r2Effect, l2Effect);
+                    _idleReleased = false;
+                }
+                else if (!_idleReleased)
+                {
+                    _hid.SetBothTriggers(TriggerEffect.Off(), TriggerEffect.Off());
+                    _idleReleased = true;
+                }
             }
         }
 
@@ -769,10 +846,10 @@ namespace DS5WD
 
                 // 体感射击瞄准（默认关闭，可选）：
                 //   · 有 Lua 插件（原版 / Mod 版）：进世界且游戏在前台、非地图/暂停/读条时才启用；
-                //   · 纯独立模式（不装任何 Mod）：游戏在前台且未开地图/暂停时启用。
-                bool gyroActivePlay = _mode == Mode.WithMod
-                    ? (_isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu)
-                    : (_isForegroundNow && !_mapOrMenuOpen);
+                //   · 独立兜底模式（纯原版未装 NexusTools / Lua 桥未上线）：游戏在前台且未开地图/暂停时启用。
+                bool gyroActivePlay = _isLiveInWorld
+                    ? (_isForegroundNow && !_isLoadingOrMenu)
+                    : _standaloneActivePlay;
 
                 float rsxNorm = (input.RightStickX - 128f) / 127f;
                 float rsyNorm = (input.RightStickY - 128f) / 127f;
@@ -830,8 +907,11 @@ namespace DS5WD
                 lastMapBtn = mapBtnNow;
                 lastOptions = input.Options;
 
-                // 以下游戏动作与触控板映射仅在“真正进入世界且游戏在前台（且未开地图/菜单）”时生效
-                bool activePlay = _isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu;
+                // 以下游戏动作与触控板映射在“完整模式进入世界”或“独立兜底模式游戏前台”时均生效
+                bool activePlay = (_isLiveInWorld && _isForegroundNow && !_isLoadingOrMenu) || _standaloneActivePlay;
+
+                if (input.L2 > 20 || input.R2 > 20 || input.Cross || input.Circle || input.Square || input.Triangle)
+                    _lastPadInputMs = now;
 
                 var touch = input.Touch1.Active ? input.Touch1 : input.Touch2;
                 var g = input.TouchpadClick ? TouchGesture.None : _touch.Update(touch, now);
@@ -851,7 +931,8 @@ namespace DS5WD
                             _lastFireTimeMs = now;
                             _lastFireMs = now;
                             _lastAutoFireHapticMs = now;
-                            _events?.OnFire(_lastWeapon, input.R2, now);
+                            if (_events != null) _events.OnFire(_lastWeapon, input.R2, now);
+                            else _weaponHaptics?.Fire("Pistols.1911", input.R2, now);
                         }
                         else if (_currentProfile.FullAuto && input.R2 >= breakThr)
                         {
@@ -860,7 +941,8 @@ namespace DS5WD
                             {
                                 _lastAutoFireHapticMs = now;
                                 _lastFireTimeMs = now;
-                                _events?.OnFire(_lastWeapon, input.R2, now);
+                                if (_events != null) _events.OnFire(_lastWeapon, input.R2, now);
+                                else _weaponHaptics?.Fire("Pistols.1911", input.R2, now);
                             }
                         }
                     }

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.1.2 (2026-12-12)
+
+### Fixed
+- **Zero In-Game Vibration Without NexusTools / Lua Bridge (`Program.cs`)**: Previously, when a player ran pure Vanilla Watch Dogs 1 without installing `TroploNexusTools` (or before `ds5_state.txt` went live), `TickStandalone` kept `_isLiveInWorld = false` and blocked all haptics and triggers even while actively playing in-game. Now, whenever `Watch_Dogs.exe` is in the foreground (and not in Map/Pause), the engine automatically activates **Standalone Fallback Mode**:
+  - Immediately forwards `<2 ms` native game XInput rumble into DualSense 4-channel HD voice-coil waveforms (`XInputHapticBridge`) with zero main-menu false rumble.
+  - Activates gentle L2 aim damping, crisp R2 trigger wall, and gun-fire HD impulse while holding L2 (staying completely `Off` in menus and while sprinting).
+  - Enables explosion/impact audio haptics once active gameplay rumble/firing is detected, and hot-switches seamlessly to full 8-tier/driving/speaker mode the instant `ds5_bridge` comes online.
+
+### Added
+- **NexusTools / ASI Loader Prerequisite Detection (`DiagnosticsHelper.cs`, `MainWindow.xaml`)**:
+  - Upgraded the Setup & About status area to a clean 2×2 grid adding a dedicated **NexusTools / ASI Loader** indicator (`dinput8.dll` / `TroploNexusTools*` check) plus a clear amber notice banner whenever a valid Vanilla Watch Dogs folder is missing the prerequisite loader.
+  - Added ASI / NexusTools detection directly to exported diagnostic logs (`Export Diagnostic Log`) and updated the sidebar game status readout to clearly indicate `Standalone Fallback` when running without the Lua bridge.
+
 ## v1.1.1 (2026-12-11)
 
 ### Changed

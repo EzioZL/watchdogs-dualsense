@@ -309,6 +309,8 @@ namespace DS5WD
                 string asiPath = Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi");
                 string statePath = Path.Combine(gameDir, "data_win64", "logs", "ds5_state.txt");
 
+                CheckNexusToolsLoader(gameDir, out bool hasAsiLoader, out bool hasNexusTools, out string loaderDetail);
+                sb.AppendLine($"  ASI / NexusTools   : {(hasNexusTools ? "Detected" : (hasAsiLoader ? "ASI Loader only (NexusTools missing!)" : "MISSING (Vanilla needs TroploNexusTools to load Lua & ASI!)"))} [{loaderDetail}]");
                 sb.AppendLine($"  ds5_bridge Lua     : {(File.Exists(luaAuto) ? "Installed" : "Missing")}");
                 sb.AppendLine($"  zDS5AudioRouter    : {(File.Exists(asiPath) ? $"Installed ({new FileInfo(asiPath).Length} bytes)" : "Missing")}");
                 if (File.Exists(statePath))
@@ -389,6 +391,49 @@ namespace DS5WD
             {
                 sb.AppendLine($"  (audio enumeration failed: {ex.Message})");
             }
+        }
+
+        /// <summary>
+        /// 检测游戏目录 bin\ 下是否安装了 ASI Loader（dinput8.dll 等）与 TroploNexusTools 前置模组加载器。
+        /// 纯原版《看门狗1》缺少此前置时不会加载 ds5_bridge 和 zDS5AudioRouter.asi。
+        /// </summary>
+        public static void CheckNexusToolsLoader(string gameDir, out bool hasAsiLoader, out bool hasNexusTools, out string detail)
+        {
+            hasAsiLoader = false;
+            hasNexusTools = false;
+            detail = "none";
+            if (string.IsNullOrWhiteSpace(gameDir)) return;
+
+            try
+            {
+                string binDir = Path.Combine(gameDir, "bin");
+                if (!Directory.Exists(binDir)) return;
+
+                var found = new List<string>();
+                string[] asiLoaders = { "dinput8.dll", "winmm.dll", "version.dll", "dsound.dll" };
+                foreach (var dll in asiLoaders)
+                {
+                    if (File.Exists(Path.Combine(binDir, dll)))
+                    {
+                        hasAsiLoader = true;
+                        found.Add(dll);
+                    }
+                }
+
+                foreach (var f in Directory.EnumerateFiles(binDir))
+                {
+                    string name = Path.GetFileName(f);
+                    if (name.IndexOf("NexusTools", StringComparison.OrdinalIgnoreCase) >= 0
+                        || name.IndexOf("TroploAsiInjectionHelper", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasNexusTools = true;
+                        found.Add(name);
+                    }
+                }
+
+                if (found.Count > 0) detail = string.Join(", ", found);
+            }
+            catch { }
         }
 
         static string CheckServiceOrDriver(string serviceName)

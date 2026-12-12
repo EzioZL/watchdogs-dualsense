@@ -913,9 +913,9 @@
                                                 <Button x:Name="BtnBrowseGame" Grid.Column="1" Content="浏览…" Style="{StaticResource ChipButton}" Height="38" Margin="10,0,0,0" Click="BtnBrowseGame_Click"/>
                                             </Grid>
 
-                                            <!-- Plugin & Driver Status Rows -->
-                                            <UniformGrid Columns="3" Margin="0,0,0,16">
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,0">
+                                            <!-- Plugin & Driver Status Rows (2x2 clean grid) -->
+                                            <UniformGrid Columns="2" Margin="0,0,0,12">
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,8">
                                                     <StackPanel>
                                                         <TextBlock Text="ds5_bridge (Lua State Mod)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -925,12 +925,22 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="3,0,3,0">
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,8">
                                                     <StackPanel>
                                                         <TextBlock Text="zDS5AudioRouter.asi (XAudio2)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                             <Ellipse x:Name="DotAsiInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
                                                             <TextBlock x:Name="TxtAsiStatus" Text="未安装" Foreground="{StaticResource TextSub}" FontSize="12"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="NexusTools / ASI Loader (Prerequisite)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                            <Ellipse x:Name="DotNexusInst" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
+                                                            <TextBlock x:Name="TxtNexusStatus" Text="未检测到" Foreground="{StaticResource TextSub}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
@@ -945,6 +955,14 @@
                                                     </StackPanel>
                                                 </Border>
                                             </UniformGrid>
+
+                                            <!-- Vanilla Missing NexusTools Warning Banner -->
+                                            <Border x:Name="BannerNexusWarn" Visibility="Collapsed" Background="#1F190D" BorderBrush="#B47A1E" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,14">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtNexusWarnTitle" Text="未检测到 NexusTools 前置加载器（纯原版必看）" Foreground="{StaticResource AmberBrush}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="TxtNexusWarnDesc" Foreground="{StaticResource TextSub}" FontSize="11.5" LineHeight="18" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </Border>
 
                                             <StackPanel Orientation="Horizontal">
                                                 <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新游戏插件" Style="{StaticResource PrimaryButton}" Click="BtnInstallPlugins_Click"/>
