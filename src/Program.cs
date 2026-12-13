@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.1.3";
+        const string Version = "1.1.4";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -77,6 +77,8 @@ namespace DS5WD
         static long _lastNativeRumbleMs;
         static long _lastPadInputMs;
         static bool _standaloneNoticePrinted;
+        static bool _everSawLiveLua;
+        static long _fallbackWaitStartMs;
         static long _mapOpenedAtMs;
         static bool _mapAnchorCaptured;
         static float _mapOpenPosX, _mapOpenPosY;
@@ -497,6 +499,22 @@ namespace DS5WD
             bool live = !state.IsStale(now, 2200);
             IsGameRunning(now);
             bool fg = IsGameForeground();
+            if (!_gameRunning)
+            {
+                _everSawLiveLua = false;
+                _standaloneNoticePrinted = false;
+                _fallbackWaitStartMs = 0;
+            }
+            if (live)
+            {
+                if (!_everSawLiveLua || _standaloneNoticePrinted)
+                {
+                    Console.WriteLine("状态源　：Lua 状态桥已上线，当前运行于完整模式！");
+                }
+                _everSawLiveLua = true;
+                _standaloneNoticePrinted = false;
+                _fallbackWaitStartMs = 0;
+            }
 
             // 地图/菜单自愈：按下地图键后先给 800ms 过渡宽限期（避开高速开车切地图的滑行动画），
             // 等画面彻底定住后锁下静止锚点，只有后续真实移动超过 2.5 米才自动退出地图态！
@@ -731,6 +749,12 @@ namespace DS5WD
 
             // 独立模式同样维护游戏前台状态，确保不装任何 Lua 插件的纯原版玩家也能使用基础 HD 震动、举枪扳机与体感射击
             IsGameRunning(now);
+            if (!_gameRunning)
+            {
+                _everSawLiveLua = false;
+                _standaloneNoticePrinted = false;
+                _fallbackWaitStartMs = 0;
+            }
             bool fg = _gameRunning && IsGameForeground();
             _isForegroundNow = fg;
             _inVehicleNow = false;
@@ -767,7 +791,13 @@ namespace DS5WD
         /// </summary>
         static void RunStandaloneFallbackTick(long now)
         {
-            if (!_standaloneNoticePrinted)
+            if (_fallbackWaitStartMs == 0) _fallbackWaitStartMs = now;
+
+            // 仅在本次游戏会话从未见过 Lua 状态桥，且（前台等待已超 25 秒避开主菜单/读条，或已收到真实游戏震动/开枪）时才打印兜底提示，
+            // 彻底避免装了 NexusTools 的玩家在主菜单/读条的头 15 秒看到误导性的“兜底模式”日志！
+            bool waitedPastMenu = (now - _fallbackWaitStartMs) >= 25000;
+            bool realInGameFallback = (_lastNativeRumbleMs > _fallbackWaitStartMs) || (_lastFireTimeMs > _fallbackWaitStartMs);
+            if (!_standaloneNoticePrinted && !_everSawLiveLua && (waitedPastMenu || realInGameFallback))
             {
                 _standaloneNoticePrinted = true;
                 Console.WriteLine("兜底模式：游戏已在前台运行，但尚未检测到 Lua 状态桥（纯原版需安装 NexusTools 才会加载 ds5_bridge）。");

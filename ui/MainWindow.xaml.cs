@@ -39,7 +39,7 @@ namespace WatchDogsDS5
         string _gyroOutMode = "stick";
         string _gyroActMode = "l2";
         string _gyroSpaceMode = "hybrid";
-        const string SuiteVersion = "1.1.3";
+        const string SuiteVersion = "1.1.4";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;
@@ -888,10 +888,22 @@ namespace WatchDogsDS5
             TxtFeedback.Text = FeedbackStatus();
             DotLua.Fill = (MediaBrush)FindResource("AmberBrush");
             bool gameAlive = false;
-            try { gameAlive = Process.GetProcessesByName("watch_dogs").Length > 0; } catch { }
+            DateTime gameStartUtc = DateTime.MinValue;
+            try
+            {
+                var procs = Process.GetProcessesByName("watch_dogs");
+                if (procs.Length > 0)
+                {
+                    gameAlive = true;
+                    try { gameStartUtc = procs[0].StartTime.ToUniversalTime(); } catch { }
+                }
+                foreach (var p in procs) { try { p.Dispose(); } catch { } }
+            }
+            catch { }
 
             string gameDir = TxtGamePath.Text.Trim();
-            string statePath = IsValidGameDir(gameDir)
+            bool validDir = IsValidGameDir(gameDir);
+            string statePath = validDir
                 ? Path.Combine(gameDir, "data_win64", "logs", "ds5_state.txt")
                 : "";
 
@@ -909,7 +921,8 @@ namespace WatchDogsDS5
             {
                 try
                 {
-                    var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(statePath);
+                    var lastWriteUtc = File.GetLastWriteTimeUtc(statePath);
+                    var age = DateTime.UtcNow - lastWriteUtc;
                     if (age.TotalSeconds < 2.2)
                     {
                         var bridge = new GameStateBridge(statePath);
@@ -933,14 +946,40 @@ namespace WatchDogsDS5
                         TxtGameDetail.Text = string.Join(" · ", detail);
                         return;
                     }
+
+                    // 只要本次游戏启动后已经写过 ds5_state.txt，说明 Lua 状态桥已正常接入，
+                    // 当前只是游戏切到后台暂停或读条，绝不能误显示成“独立兜底模式”！
+                    if (gameStartUtc > DateTime.MinValue && lastWriteUtc >= gameStartUtc.AddSeconds(-5))
+                    {
+                        DotLua.Fill = (MediaBrush)FindResource("GreenBrush");
+                        TxtGameState.Text = Strings.IsEn ? "Lua Bridge Connected" : "Lua 状态桥已连接";
+                        TxtGameDetail.Text = Strings.IsEn
+                            ? "Paused in background / loading (resumes in game)"
+                            : "游戏在后台暂停或读条中（切回游戏自动恢复）";
+                        return;
+                    }
                 }
                 catch { }
             }
 
+            // 刚启动游戏且检测到 NexusTools 时，在进主菜单/读条的前 35 秒显示加载等待，而不是急着报兜底模式
+            bool hasNexusTools = false;
+            if (validDir) DiagnosticReport.CheckNexusToolsLoader(gameDir, out _, out hasNexusTools, out _);
+            bool recentlyLaunched = gameStartUtc > DateTime.MinValue && (DateTime.UtcNow - gameStartUtc).TotalSeconds < 35;
+
             TxtGameState.Text = Strings.IsEn ? "Watch Dogs 1 Running" : "Watch Dogs 1 运行中";
-            TxtGameDetail.Text = Strings.IsEn
-                ? "Standalone Fallback (HD Rumble / Basic Triggers)"
-                : "独立兜底模式（基础 HD 震动 / 举枪扳机）";
+            if (hasNexusTools && recentlyLaunched)
+            {
+                TxtGameDetail.Text = Strings.IsEn
+                    ? "Waiting to enter world (Main menu / loading…)"
+                    : "等待进入游戏世界（主菜单 / 读条中…）";
+            }
+            else
+            {
+                TxtGameDetail.Text = Strings.IsEn
+                    ? "Standalone Fallback (HD Rumble / Basic Triggers)"
+                    : "独立兜底模式（基础 HD 震动 / 举枪扳机）";
+            }
         }
 
         void AnimTimer_Tick(object sender, EventArgs e)

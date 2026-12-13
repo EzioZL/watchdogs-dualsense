@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.4 (2026-12-13)
+
+### Fixed
+- **False "Standalone Fallback" Status on Alt+Tab Pause & Main Menu Loading (Fixes #4)**:
+  - **Control Hub (`MainWindow.xaml.cs`)**: When the player Alt+Tabs out of Watch Dogs 1, the game pauses its Lua `OnUpdate` loop after 2.2 s, which previously caused the sidebar status to falsely flip to "Standalone Fallback". The Hub now compares `ds5_state.txt`'s timestamp against the running `watch_dogs` process start time and displays **"Lua Bridge Connected · Paused in background / loading"** whenever Lua has already been active during the current game session (and shows a brief "Waiting to enter world" state during the first 35 s of startup when NexusTools is detected).
+  - **Core Engine (`Program.cs`)**: Delayed printing the fallback log notice during the initial main-menu/loading window until 25 s of foreground time without Lua (or actual in-game rumble/fire without Lua), and logs `"Lua 状态桥已上线，当前运行于完整模式！"` as soon as `ds5_state.txt` goes live so engine logs clearly reflect the active full mode.
+
 ## v1.1.3 (2026-12-13)
 
 - Fixed integer-valued decimal counters being discarded when the wheel monitor is unavailable. The Lua bridge now samples all six feedback channels on every update.
