@@ -1,6 +1,6 @@
 ================================================================
   Watch Dogs 1 × PlayStation 5 DualSense / DualSense Edge Suite
-  Full First-Party Grade Adaptation · v1.1.4
+  Full First-Party Grade Adaptation · v1.1.5
 
 Upgrading to v1.1.3 Close the game, update the hub, then use Setup & About → Install / Update Plugins once. You can create a desktop shortcut on the same page. The dashboard shows the active profile source. Stick prediction is experimental and vanilla gameplay confirmation is pending.
 ================================================================

@@ -36,17 +36,17 @@ try
     var malformed = Read("pistol:-1,ar:3.75,gl:hello,battery:2");
     Check(malformed.AmmoTable.Count == 1, "reject invalid counters");
     id.Predict("Pistols.1911", 40);
-    id.UpdateWheelPos("Right", 45);
+    id.UpdateWheelPos("Bottom", 45);
     Check(id.Confidence == 3 && id.LockedWeapon == "SniperRifles.SVD", "monitor overrides prediction");
     id.Update(Read("ar:3").AmmoTable, 50, false);
     id.Update(Read("ar:2").AmmoTable, 60, false);
     Check(id.LockedAtMs == 45, "ignore unrelated drop");
     id.Update(Read("ar:1").AmmoTable, 70, true);
     Check(id.Confidence == 5 && id.LockedWeapon == "AssaultRifles.AK47", "correct with fresh counter");
-    string Gesture(byte x, bool allowed, bool cancel)
+    string Gesture(byte x, byte y, bool allowed, bool cancel)
     {
         var w = new WheelPrediction();
-        var p = new DualSenseInput { Buttons1 = 1, RightStickX = x, RightStickY = 128 };
+        var p = new DualSenseInput { Buttons1 = 1, RightStickX = x, RightStickY = y };
         w.Sample(p, allowed, 0);
         w.Sample(p, allowed, 100);
         p.Buttons0 = (byte)(cancel ? 0x40 : 0);
@@ -54,8 +54,11 @@ try
         p.Buttons1 = 0;
         return w.Sample(p, true, 250);
     }
-    Check(Gesture(255, true, false) == "SniperRifles.SVD", "stable sector");
-    Check(Gesture(255, false, false) == null && Gesture(255, true, true) == null &&
-          Gesture(130, true, false) == null && Gesture(0, true, false) == null, "blocked, cancelled, dead zone, item slot");
+    Check(Gesture(255, 128, true, false) == "AssaultRifles.AK47", "right sector = assault rifle");
+    Check(Gesture(0, 128, true, false) == "Shotguns.M1014", "left sector = shotgun");
+    Check(Gesture(128, 255, true, false) == "SniperRifles.SVD", "bottom sector = sniper");
+    Check(Gesture(128, 0, true, false) == "Pistols.1911", "top sector = pistol");
+    Check(Gesture(255, 128, false, false) == null && Gesture(255, 128, true, true) == null &&
+          Gesture(130, 128, true, false) == null && Gesture(240, 16, true, false) == null, "blocked, cancelled, dead zone, diagonal item slot");
 }
 finally { Directory.Delete(dir, true); }

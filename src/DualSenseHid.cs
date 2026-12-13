@@ -495,19 +495,15 @@ namespace DS5WD
             }
         }
 
-        void Write(byte[] report)
+        void WriteLocked(byte[] report)
         {
             if (!IsOpen) return;
-            lock (_writeLock)
-            {
-                if (!IsOpen) return;
-                int w;
-                int len = Math.Min(report.Length, _outputReportLen);
-                WriteFile(_writeHandle, report, len, out w, IntPtr.Zero);
-            }
+            int w;
+            int len = Math.Min(report.Length, _outputReportLen);
+            WriteFile(_writeHandle, report, len, out w, IntPtr.Zero);
         }
 
-        byte[] NewReport()
+        byte[] NewReportLocked()
         {
             Array.Clear(_out, 0, _out.Length);
             _out[O_ID] = 0x02;
@@ -517,12 +513,15 @@ namespace DS5WD
         /// <summary>设置灯条颜色。brightness: 0=高 1=中 2=低</summary>
         public void SetLightbar(byte r, byte g, byte b, byte brightness = 0)
         {
-            var o = NewReport();
-            o[O_FLAG1] = 0x04;   // lightbar control enable
-            o[O_FLAG2] = 0x02;   // lightbar setup control
-            o[O_BRIGHT] = brightness;
-            o[O_RED] = r; o[O_GREEN] = g; o[O_BLUE] = b;
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG1] = 0x04;   // lightbar control enable
+                o[O_FLAG2] = 0x02;   // lightbar setup control
+                o[O_BRIGHT] = brightness;
+                o[O_RED] = r; o[O_GREEN] = g; o[O_BLUE] = b;
+                WriteLocked(o);
+            }
         }
 
         bool _ledsUnlocked;
@@ -530,13 +529,22 @@ namespace DS5WD
         /// <summary>解除 DualSense / DualSense Edge 上电默认的 LED 动画锁定，使玩家白灯与灯带完全受控。</summary>
         public void UnlockLeds()
         {
+            lock (_writeLock)
+            {
+                if (!IsOpen || _ledsUnlocked) return;
+                UnlockLedsLocked();
+            }
+        }
+
+        void UnlockLedsLocked()
+        {
             if (!IsOpen || _ledsUnlocked) return;
             _ledsUnlocked = true;
-            var o = NewReport();
+            var o = NewReportLocked();
             o[O_FLAG1] = 0x08; // DS_OUTPUT_VALID_FLAG1_RELEASE_LEDS
             o[O_FLAG2] = 0x02; // DS_OUTPUT_VALID_FLAG2_LIGHTBAR_SETUP_CONTROL_ENABLE
             o[O_LB_SETUP] = 0x02; // LIGHTBAR_SETUP_LIGHT_OUT（结束开机呼吸动画，交出控制权）
-            Write(o);
+            WriteLocked(o);
         }
 
         /// <summary>
@@ -546,99 +554,140 @@ namespace DS5WD
         /// </summary>
         public void SetLightbarAndPlayerLeds(byte r, byte g, byte b, byte brightness, byte playerLedMask)
         {
-            if (!_ledsUnlocked) UnlockLeds();
-            var o = NewReport();
-            o[O_FLAG1] = 0x04 | 0x10; // LIGHTBAR_CONTROL_ENABLE | PLAYER_INDICATOR_CONTROL_ENABLE
-            o[O_FLAG2] = 0x01;        // LED_BRIGHTNESS_CONTROL_ENABLE（确保底部白灯以最高亮度点亮）
-            o[O_BRIGHT] = brightness; // 0=高亮度 1=中 2=低
-            o[O_PLAYER] = (byte)((playerLedMask & 0x1F) | 0x20); // bit5=立即生效不淡入
-            o[O_RED] = r; o[O_GREEN] = g; o[O_BLUE] = b;
-            Write(o);
+            lock (_writeLock)
+            {
+                if (!_ledsUnlocked) UnlockLedsLocked();
+                var o = NewReportLocked();
+                o[O_FLAG1] = 0x04 | 0x10; // LIGHTBAR_CONTROL_ENABLE | PLAYER_INDICATOR_CONTROL_ENABLE
+                o[O_FLAG2] = 0x01;        // LED_BRIGHTNESS_CONTROL_ENABLE（确保底部白灯以最高亮度点亮）
+                o[O_BRIGHT] = brightness; // 0=高亮度 1=中 2=低
+                o[O_PLAYER] = (byte)((playerLedMask & 0x1F) | 0x20); // bit5=立即生效不淡入
+                o[O_RED] = r; o[O_GREEN] = g; o[O_BLUE] = b;
+                WriteLocked(o);
+            }
         }
 
         /// <summary>设置玩家指示灯（5 个白点，bit0 最左）。</summary>
         public void SetPlayerLeds(byte mask)
         {
-            var o = NewReport();
-            o[O_FLAG1] = 0x10;   // player indicator control
-            o[O_PLAYER] = (byte)(mask | 0x20); // 0x20 = 立即生效不淡入
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG1] = 0x10;   // player indicator control
+                o[O_PLAYER] = (byte)(mask | 0x20); // 0x20 = 立即生效不淡入
+                WriteLocked(o);
+            }
         }
 
         /// <summary>设置底部 Mute 按钮橙色静音灯（0=灭，1=常亮，2=呼吸）。</summary>
         public void SetMicMuteLed(bool muted)
         {
-            var o = NewReport();
-            o[O_FLAG1] = 0x01; // MIC_MUTE_LED_CONTROL_ENABLE
-            o[O_MUTE_LED] = muted ? (byte)0x01 : (byte)0x00;
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG1] = 0x01; // MIC_MUTE_LED_CONTROL_ENABLE
+                o[O_MUTE_LED] = muted ? (byte)0x01 : (byte)0x00;
+                WriteLocked(o);
+            }
         }
 
         /// <summary>设置扳机效果。mode + 最多 10 个参数。</summary>
         public void SetTrigger(bool right, byte mode, params byte[] args)
         {
-            var o = NewReport();
-            o[O_FLAG0] = right ? (byte)0x04 : (byte)0x08;
-            int off = right ? O_R2 : O_L2;
-            o[off] = mode;
-            for (int i = 0; i < args.Length && i < 10; i++) o[off + 1 + i] = args[i];
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG0] = right ? (byte)0x04 : (byte)0x08;
+                int off = right ? O_R2 : O_L2;
+                o[off] = mode;
+                for (int i = 0; i < args.Length && i < 10; i++) o[off + 1 + i] = args[i];
+                _hasLastTrigger = false;
+                WriteLocked(o);
+            }
         }
 
         byte[] _lastR2Packet = new byte[11];
         byte[] _lastL2Packet = new byte[11];
         bool _hasLastTrigger;
 
-        /// <summary>同时设置两个扳机（内置去重：参数未变化时不重复下发，彻底消除地图/静止时马达无故咔哒响）。</summary>
+        /// <summary>清空去重缓存（配置热重载时强制重发扳机参数）。</summary>
+        public void InvalidateTriggerCache()
+        {
+            lock (_writeLock) { _hasLastTrigger = false; }
+        }
+
+        /// <summary>
+        /// 同时设置两个扳机（全程原子加锁 + 按侧按需置位 O_FLAG0）：
+        /// 仅在 R2 或 L2 参数确实变化时才下发对应侧标志位，
+        /// 防止武装 R2 时重复重写已被手指按住的 L2 马达，也杜绝多线程下共享缓冲区竞态！
+        /// </summary>
         public void SetBothTriggers(TriggerEffect right, TriggerEffect left, bool force = false)
         {
-            var o = NewReport();
-            o[O_FLAG0] = 0x0C; // 两个都使能
-            if (right != null) { o[O_R2] = right.Mode; right.CopyArgs(o, O_R2 + 1); }
-            if (left != null) { o[O_L2] = left.Mode; left.CopyArgs(o, O_L2 + 1); }
-
-            if (!force && _hasLastTrigger)
+            lock (_writeLock)
             {
-                bool same = true;
-                for (int i = 0; i < 11; i++)
+                var o = NewReportLocked();
+                if (right != null) { o[O_R2] = right.Mode; right.CopyArgs(o, O_R2 + 1); }
+                if (left != null) { o[O_L2] = left.Mode; left.CopyArgs(o, O_L2 + 1); }
+
+                bool r2Changed = force || !_hasLastTrigger;
+                bool l2Changed = force || !_hasLastTrigger;
+                if (!r2Changed)
                 {
-                    if (o[O_R2 + i] != _lastR2Packet[i] || o[O_L2 + i] != _lastL2Packet[i])
+                    for (int i = 0; i < 11; i++)
                     {
-                        same = false;
-                        break;
+                        if (o[O_R2 + i] != _lastR2Packet[i]) { r2Changed = true; break; }
                     }
                 }
-                if (same) return;
-            }
+                if (!l2Changed)
+                {
+                    for (int i = 0; i < 11; i++)
+                    {
+                        if (o[O_L2 + i] != _lastL2Packet[i]) { l2Changed = true; break; }
+                    }
+                }
 
-            for (int i = 0; i < 11; i++)
-            {
-                _lastR2Packet[i] = o[O_R2 + i];
-                _lastL2Packet[i] = o[O_L2 + i];
+                if (!r2Changed && !l2Changed) return;
+
+                byte flag0 = 0;
+                if (r2Changed) flag0 |= 0x04;
+                if (l2Changed) flag0 |= 0x08;
+                o[O_FLAG0] = flag0;
+
+                for (int i = 0; i < 11; i++)
+                {
+                    _lastR2Packet[i] = o[O_R2 + i];
+                    _lastL2Packet[i] = o[O_L2 + i];
+                }
+                _hasLastTrigger = true;
+                WriteLocked(o);
             }
-            _hasLastTrigger = true;
-            Write(o);
         }
 
         /// <summary>兼容震动（ERM 模式）。strength 0-255。</summary>
         public void SetRumble(byte right, byte left)
         {
-            var o = NewReport();
-            o[O_FLAG0] = 0x03; // 0x01 + 0x02：允许震动优雅结束并恢复音频触觉
-            o[O_MOTOR_R] = right;
-            o[O_MOTOR_L] = left;
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG0] = 0x03; // 0x01 + 0x02：允许震动优雅结束并恢复音频触觉
+                o[O_MOTOR_R] = right;
+                o[O_MOTOR_L] = left;
+                WriteLocked(o);
+            }
         }
 
         /// <summary>停止扳机效果（不发 0x03 传统震动位，避免锁死 USB 音频触觉通道）。</summary>
         public void ResetEffects()
         {
-            var o = NewReport();
-            o[O_FLAG0] = 0x0C; // 仅控制左右扳机释放
-            o[O_R2] = 0x05;
-            o[O_L2] = 0x05;
-            _hasLastTrigger = false;
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG0] = 0x0C; // 仅控制左右扳机释放
+                o[O_R2] = 0x05;
+                o[O_L2] = 0x05;
+                _hasLastTrigger = false;
+                WriteLocked(o);
+            }
         }
 
         /// <summary>
@@ -647,11 +696,14 @@ namespace DS5WD
         /// </summary>
         public void ReleaseRumbleToAudioHaptics()
         {
-            var o = NewReport();
-            o[O_FLAG0] = 0x02; // 仅 HAPTICS_SELECT，不置位 COMPATIBLE_VIBRATION (0x01)
-            o[O_MOTOR_R] = 0;
-            o[O_MOTOR_L] = 0;
-            Write(o);
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
+                o[O_FLAG0] = 0x02; // 仅 HAPTICS_SELECT，不置位 COMPATIBLE_VIBRATION (0x01)
+                o[O_MOTOR_R] = 0;
+                o[O_MOTOR_L] = 0;
+                WriteLocked(o);
+            }
         }
 
         /// <summary>
@@ -659,24 +711,27 @@ namespace DS5WD
         /// </summary>
         public void SetSpeakerVolume(byte vol, bool enableSpeaker = true, byte preampGain = 7)
         {
-            var o = NewReport();
+            lock (_writeLock)
+            {
+                var o = NewReportLocked();
 
-            // 依据 linux hid-playstation.c & dualsense-c：
-            //   不置位 BIT(0) COMPATIBLE_VIBRATION，防止固件把音圈锁死在 HID 传统马达模式！
-            //   FLAG0 BIT(4) = 0x10 HEADPHONE_VOLUME_ENABLE
-            //   FLAG0 BIT(5) = 0x20 SPEAKER_VOLUME_ENABLE
-            //   FLAG0 BIT(7) = 0x80 AUDIO_CONTROL_ENABLE
-            //   FLAG1 BIT(1) = 0x02 POWER_SAVE_CONTROL_ENABLE（确保音频与触觉未被静音）
-            //   FLAG1 BIT(7) = 0x80 AUDIO_CONTROL2_ENABLE（扬声器前置放大增益）
-            o[O_FLAG0] = 0x10 | 0x20 | 0x80;
-            o[O_FLAG1] = 0x02 | 0x80;
+                // 依据 linux hid-playstation.c & dualsense-c：
+                //   不置位 BIT(0) COMPATIBLE_VIBRATION，防止固件把音圈锁死在 HID 传统马达模式！
+                //   FLAG0 BIT(4) = 0x10 HEADPHONE_VOLUME_ENABLE
+                //   FLAG0 BIT(5) = 0x20 SPEAKER_VOLUME_ENABLE
+                //   FLAG0 BIT(7) = 0x80 AUDIO_CONTROL_ENABLE
+                //   FLAG1 BIT(1) = 0x02 POWER_SAVE_CONTROL_ENABLE（确保音频与触觉未被静音）
+                //   FLAG1 BIT(7) = 0x80 AUDIO_CONTROL2_ENABLE（扬声器前置放大增益）
+                o[O_FLAG0] = 0x10 | 0x20 | 0x80;
+                o[O_FLAG1] = 0x02 | 0x80;
 
-            o[O_HP_VOL] = 0x7F;  // 保持音频总线非静音
-            o[O_SPK_VOL] = vol;
-            o[O_AUDIO_CTL] = enableSpeaker ? (byte)0x30 : (byte)0x00;
-            o[O_POWERSAVE] = 0x00; // 不静音音频/触觉
-            o[O_AUDIO_CTL2] = (byte)(preampGain & 0x07);
-            Write(o);
+                o[O_HP_VOL] = 0x7F;  // 保持音频总线非静音
+                o[O_SPK_VOL] = vol;
+                o[O_AUDIO_CTL] = enableSpeaker ? (byte)0x30 : (byte)0x00;
+                o[O_POWERSAVE] = 0x00; // 不静音音频/触觉
+                o[O_AUDIO_CTL2] = (byte)(preampGain & 0x07);
+                WriteLocked(o);
+            }
         }
 
         public void Dispose()

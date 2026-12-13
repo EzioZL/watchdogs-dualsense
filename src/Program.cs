@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.1.4";
+        const string Version = "1.1.5";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -505,7 +505,7 @@ namespace DS5WD
                 _standaloneNoticePrinted = false;
                 _fallbackWaitStartMs = 0;
             }
-            if (live)
+            else if (live)
             {
                 if (!_everSawLiveLua || _standaloneNoticePrinted)
                 {
@@ -695,9 +695,9 @@ namespace DS5WD
             string weaponName = _ammoId.LockedWeapon;
 
             // 关键优化：看门狗1 平时按住 R2 是冲刺跑步！
-            // 只有在按住 L2 举枪瞄准（或状态上报 aiming=1）时才激活 R2 枪械扳机阻力，
-            // 松开 L2 跑步时 R2 强制全松开，彻底解决“按 R2 跑步顶手”的问题！
-            bool r2Armed = (_curL2 >= 28) || state.IsAiming;
+            // 手指一搭上 L2（>= 8）或状态上报 aiming=1 时立刻武装 R2 枪械扳机，
+            // 松开 L2 跑步时 R2 强制全松开，彻底兼顾“跑步零顶手”与“快枪/瞬狙 0 滞后击发墙”！
+            bool r2Armed = (_curL2 >= 8) || state.IsAiming;
             bool weaponChanged = (weaponName != _lastWeapon);
             bool armChanged = (r2Armed != _lastR2Armed);
 
@@ -710,15 +710,18 @@ namespace DS5WD
                 var prof = WeaponProfiles.For(weaponName);
                 _currentProfile = prof;
 
-                // L2 随时待命按武器重量分层（手枪轻、AK47 沉稳）；R2 仅在举枪时激活，跑步时完全零阻力！
+                // L2 随时待命按武器重量分层（手枪轻、AK47 沉稳）；R2 在举枪瞬间激活，跑步时完全零阻力！
                 var r2Effect = r2Armed ? prof.Build() : TriggerEffect.Off();
                 var l2Effect = AimTrigger.BuildForWeapon(prof, true);
                 _hid.SetBothTriggers(r2Effect, l2Effect);
                 _lastTriggerUpdateMs = now;
 
                 if (_verbose && weaponChanged && prof.Archetype != WeaponArchetype.Unarmed)
-                    Console.WriteLine($"  武器 → {prof.Name}  L2举枪={prof.AimForce}  R2=" +
+                {
+                    string src = _ammoId.Confidence switch { 1 => "轮盘预测", 3 => "轮盘监听", 5 => "弹药识别", _ => "默认" };
+                    Console.WriteLine($"  武器 → {prof.Name} [{src}]  L2举枪={prof.AimForce}  R2=" +
                         (prof.FullAuto ? $"连发 {prof.BuzzFreq}Hz/{prof.FireIntervalMs}ms" : $"扳机墙 {prof.TakeUp}-{prof.Break} 力={prof.Force}"));
+                }
             }
         }
 
@@ -813,8 +816,8 @@ namespace DS5WD
                 _audioHaptics.Update(now);
             }
 
-            // 兜底举枪扳机：未按 L2 时彻底 0 阻力（主菜单/跑步绝不顶手）；按住 L2 举枪即给温和阻尼与清晰击发墙
-            bool r2Armed = _curL2 >= 24;
+            // 兜底举枪扳机：未按 L2 时彻底 0 阻力（主菜单/跑步绝不顶手）；轻搭 L2 即 0 滞后武装清晰击发墙
+            bool r2Armed = _curL2 >= 8;
             if (_lastWeapon != _ammoId.LockedWeapon || r2Armed != _lastR2Armed || now - _lastTriggerUpdateMs > 60)
             {
                 _lastR2Armed = r2Armed;
@@ -978,8 +981,22 @@ namespace DS5WD
 
                 if (activePlay)
                 {
-                    // ── 1. R2 射击：仅举枪瞄准（L2 >= 28）时视为开火，平时按住 R2 跑步绝不误触开枪震动！──
-                    bool isAimingNow = input.L2 >= 28;
+                    // ── 0. 600Hz 0ms 瞬时 R2 武装边沿：手指刚碰 L2 (>= 8) 立刻在输入线程把当前武器 R2 效果写进手柄，
+                    // 彻底杜绝快枪 / L2+R2 同步按下时手指已越过 TakeUp 导致跳过扳机墙！──
+                    if (!_inVehicleNow && _currentProfile != null && _currentProfile.Archetype != WeaponArchetype.Unarmed)
+                    {
+                        if (lastL2 < 8 && input.L2 >= 8)
+                        {
+                            _hid.SetBothTriggers(_currentProfile.Build(), AimTrigger.BuildForWeapon(_currentProfile, true));
+                        }
+                        else if (lastL2 >= 8 && input.L2 < 8)
+                        {
+                            _hid.SetBothTriggers(TriggerEffect.Off(), AimTrigger.BuildForWeapon(_currentProfile, true));
+                        }
+                    }
+
+                    // ── 1. R2 射击：仅举枪瞄准（L2 >= 18）时视为开火，平时按住 R2 跑步绝不误触开枪震动！──
+                    bool isAimingNow = input.L2 >= 18;
                     if (!_inVehicleNow && isAimingNow && _currentProfile != null && _currentProfile.Archetype != WeaponArchetype.Unarmed)
                     {
                         int breakThr = Math.Max(95, _currentProfile.Break + 6);
@@ -1386,6 +1403,7 @@ namespace DS5WD
                 cfg.GetInt("Triggers", "AimTakeUp", 40)));
             AimTrigger.Break = (byte)Math.Max(0, Math.Min(238,
                 cfg.GetInt("Triggers", "AimBreak", 100)));
+            _hid?.InvalidateTriggerCache();
 
             // 麦克风、电话/电台带通滤波与 L2 陀螺仪微调
             if (_mic != null)

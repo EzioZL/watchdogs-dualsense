@@ -39,19 +39,23 @@ namespace DS5WD
             return n;
         }
 
-        /// <summary>将轮盘槽位直接映射为对应的武器原型代表名。</summary>
+        /// <summary>
+        /// 将轮盘槽位映射为对应的武器原型代表名。
+        /// 《看门狗 1》真实武器轮盘 4 个主方向为枪械槽，4 个斜向为道具/黑客槽：
+        ///   Top=手枪 · Right=突击步枪/冲锋枪 · Bottom=狙击枪/榴弹 · Left=霰弹枪
+        /// </summary>
         public static string WeaponFromWheelPos(string wheelPos)
         {
             if (string.IsNullOrWhiteSpace(wheelPos)) return "";
             switch (wheelPos.Trim().ToLowerInvariant())
             {
                 case "top":         return "Pistols.1911";
-                case "topright":    return "AssaultRifles.AK47";
-                case "right":       return "SniperRifles.SVD";
-                case "bottomright": return "Shotguns.M1014";
-                case "bottom":      return "GrenadeLauncher.G106";
-                case "bottomleft":  return "SMGs.MP5";
-                case "left":        return ""; // 道具/投掷物槽位
+                case "right":       return "AssaultRifles.AK47";
+                case "bottom":      return "SniperRifles.SVD";
+                case "left":        return "Shotguns.M1014";
+                case "topright":    return ""; // 道具/投掷物槽位
+                case "bottomright": return ""; // 道具/投掷物槽位
+                case "bottomleft":  return ""; // 道具/投掷物槽位
                 case "topleft":     return ""; // 黑客技能槽位
                 default:            return "";
             }

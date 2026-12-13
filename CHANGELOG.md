@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.5 (2026-12-13)
+
+### Fixed
+- **Watch Dogs 1 Weapon Wheel Slot Mapping (Fixes #3, #5)**: Corrected `AmmoWeaponIdentifier.WeaponFromWheelPos()` to match Watch Dogs 1's actual 4-cardinal firearm wheel layout (`Top` = Pistols, `Right` = Assault Rifles / SMGs, `Bottom` = Sniper Rifles / Grenade Launchers, `Left` = Shotguns) and kept all 4 diagonal slots as non-firearm gadgets (`""`). Previously, selecting Assault Rifles (`Right`) predicted Sniper (single-shot trigger wall instead of full-auto kick), selecting Shotguns (`Left`) was ignored, and diagonal gadgets overwrote the active gun.
+- **0 ms Instant R2 Trigger Arming & Atomic HID Output Locking (`DualSenseHid.cs`, `Program.cs`)**:
+  - Lowered L2 arming threshold from `28` to `8` and added an immediate 0 ms edge arm/disarm directly inside the 600 Hz `InputLoop`, ensuring R2's weapon wall or full-auto kick is fully armed before fast/simultaneous L2+R2 pulls cross `TakeUp` (while keeping R2 100% `Off` for sprinting when L2 is released).
+  - Moved all `DualSenseHid` report construction (`NewReportLocked`) and per-trigger deduplication inside `lock (_writeLock)`, eliminating cross-thread buffer clearing races, and set `O_FLAG0` per changed trigger side (`0x04` / `0x08`) so arming R2 never needlessly re-sends L2.
+  - Invalidated trigger dedup cache on `config.ini` hot-reload so trigger slider changes take effect immediately.
+- **Exit Log Spam (`Program.cs`)**: Guarded the `"Lua 状态桥已上线"` log line with `_gameRunning` so closing the game no longer repeats that line during the 2.2 s stale window.
+
 ## v1.1.4 (2026-12-13)
 
 ### Fixed
