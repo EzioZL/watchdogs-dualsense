@@ -1,5 +1,7 @@
 # 看门狗 1 × PS5 DualSense / DualSense Edge 旗舰适配套件
 
+> **v1.1.3 更新提示**　请退出游戏，更新控制中心后，到「插件部署与关于」点击一次「安装 / 更新游戏插件」。可在同页创建桌面快捷方式。控制台会显示当前反馈来源，摇杆预测为实验功能，原版实机效果待反馈。
+
 <p align="center">
   <strong>为《看门狗 1》(2014) 打造的索尼第一方级 PS5 手柄全特性适配</strong><br/>
   8 档自适应扳机 · 4 声道真实 HD 音圈触觉 · XAudio2 专属无回声电话/警用电台 · PS5 原生分区触摸板 · 动态 RGB 灯带
@@ -14,14 +16,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/en_01_dash.png" alt="看门狗 1 DualSense 控制中心" width="820"/>
+  <img src="docs/images/zh_01_dash.png" alt="看门狗 1 DualSense 控制中心" width="820"/>
 </p>
 
 ---
 
 ## 核心特性一览
 
-本开源套件为 **Watch Dogs 1 (PC v1.06.329)** 补齐完整的新世代 PlayStation 5 DualSense / DualSense Edge 硬件体验，已在**原版**与 **Windy City V3** 大型整合包上全面实测通过，直接兼容标准 2 声道立体声 HDMI / 电视 / 音箱，无需魔改 Windows 音频格式。
+本开源套件为 **Watch Dogs 1 (PC v1.06.329)** 补齐完整的新世代 PlayStation 5 DualSense / DualSense Edge 硬件体验，支持**原版**与 **Windy City V3** 大型整合包，直接兼容标准 2 声道立体声 HDMI / 电视 / 音箱，无需魔改 Windows 音频格式。
 
 - **8 档自适应扳机 + GTA6 两段式油门**
   - 按武器重量自动分层（轻/重手枪、冲锋枪、突击步枪、轻机枪、霰弹枪、精准狙击、重型榴弹）：L2 差异化举枪阻尼，R2 清晰二道火击发墙 / 高频机械连发反推。

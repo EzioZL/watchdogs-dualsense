@@ -3,16 +3,10 @@ using System.Collections.Generic;
 
 namespace DS5WD
 {
-    /// <summary>
-    /// 双保险武器种类识别器：
-    ///   通道 1（零延迟）：WeaponWheelMonitor 实时上报的轮盘选枪槽位（Top/TopRight/Right/...），
-    ///                    切枪瞬间立刻生效，不需要先开枪；
-    ///   通道 2（实弹校准）：监控 6 大类子弹（pistol/smg/ar/shotgun/sniper/gl）扣减，
-    ///                      只要开枪消耗某类子弹，100% 锁定对应武器原型！
-    /// </summary>
+    // Main-thread state. A controller prediction is provisional until the bridge updates.
     public sealed class AmmoWeaponIdentifier
     {
-        readonly GameStateBridge _bridge;
+        Dictionary<string, int> _lastSample;
         Dictionary<string, int> _prev = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         string _lastWheelPos = "";
 
@@ -20,9 +14,29 @@ namespace DS5WD
         public long LockedAtMs { get; private set; }
         public int Confidence { get; private set; }
 
-        public AmmoWeaponIdentifier(GameStateBridge bridge)
+        public void Predict(string key, long nowMs)
         {
-            _bridge = bridge;
+            if (string.IsNullOrEmpty(key)) return;
+            LockedWeapon = key;
+            LockedAtMs = nowMs;
+            Confidence = 1;
+            _lastWheelPos = "";
+        }
+
+        public void ResetSamples()
+        {
+            _lastSample = null;
+            _prev.Clear();
+            _lastWheelPos = "";
+        }
+
+        public static int ChannelCount(Dictionary<string, int> table)
+        {
+            int n = 0;
+            if (table != null)
+                foreach (var k in table.Keys)
+                    if (k is "pistol" or "smg" or "ar" or "shotgun" or "sniper" or "gl") n++;
+            return n;
         }
 
         /// <summary>将轮盘槽位直接映射为对应的武器原型代表名。</summary>
@@ -75,10 +89,11 @@ namespace DS5WD
             }
         }
 
-        /// <summary>基于弹药消耗做实弹校准（即使不通过轮盘切枪，开第一枪立刻锁定准确枪类）。</summary>
+        /// <summary>只采用近期游戏输入后单个类别的变化，忽略换档或读档时的批量变化。</summary>
         public void Update(Dictionary<string, int> current, long nowMs, bool firedRecently)
         {
-            if (current == null || current.Count == 0) return;
+            if (current == null || current.Count == 0 || ReferenceEquals(current, _lastSample)) return;
+            _lastSample = current;
 
             if (_prev.Count == 0)
             {
@@ -87,7 +102,7 @@ namespace DS5WD
             }
 
             string hitKey = null;
-            int biggestDrop = 0;
+            int drops = 0;
 
             foreach (var kv in current)
             {
@@ -97,14 +112,14 @@ namespace DS5WD
 
                 if (!_prev.TryGetValue(kv.Key, out int old)) continue;
                 int drop = old - kv.Value;
-                if (drop > biggestDrop)
+                if (drop > 0 && WeaponFromAmmoKey(kv.Key).Length > 0)
                 {
-                    biggestDrop = drop;
+                    drops++;
                     hitKey = kv.Key;
                 }
             }
 
-            if (hitKey != null && biggestDrop > 0)
+            if (drops == 1 && firedRecently && !(Confidence == 3 && nowMs == LockedAtMs))
             {
                 string name = WeaponFromAmmoKey(hitKey);
                 if (!string.IsNullOrEmpty(name))

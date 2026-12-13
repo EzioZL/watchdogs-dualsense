@@ -1,5 +1,7 @@
 # Watch Dogs 1 × PlayStation 5 DualSense Suite
 
+> **Upgrading to v1.1.3** Close the game, update the hub, then use Setup & About → Install / Update Plugins once. You can create a desktop shortcut on the same page. The dashboard shows the active profile source. Stick prediction is experimental and vanilla gameplay confirmation is pending.
+
 <p align="center">
   <strong>First-Party Grade PS5 DualSense & DualSense Edge Adaptation for Watch Dogs (2014)</strong><br/>
   Adaptive Triggers · True 4ch USB LRA HD Haptics · Exclusive XAudio2 Pad Speaker Phone & Police Radio · Native PS5 Touchpad · Dynamic RGB Lightbar
@@ -21,7 +23,7 @@
 
 ## Highlights
 
-This open-source suite brings modern PlayStation 5 DualSense / DualSense Edge hardware features natively to **Watch Dogs 1 (PC v1.06.329)** — verified on both **Vanilla** and **Windy City V3** modpack, working seamlessly over standard 2-channel Stereo HDMI/TV/speaker audio with zero Windows speaker configuration hacks.
+This open-source suite brings modern PlayStation 5 DualSense / DualSense Edge hardware features natively to **Watch Dogs 1 (PC v1.06.329)** — designed for both **Vanilla** and **Windy City V3** modpack, working seamlessly over standard 2-channel Stereo HDMI/TV/speaker audio with zero Windows speaker configuration hacks.
 
 | Subsystem | What It Does |
 |---|---|

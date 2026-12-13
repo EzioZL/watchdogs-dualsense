@@ -39,7 +39,7 @@ namespace WatchDogsDS5
         string _gyroOutMode = "stick";
         string _gyroActMode = "l2";
         string _gyroSpaceMode = "hybrid";
-        const string SuiteVersion = "1.1.2";
+        const string SuiteVersion = "1.1.3";
         const string ViGEmBusDownloadUrl = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
         bool _vigemInstalling;
         int _vigemCheckTicks;
@@ -59,6 +59,7 @@ namespace WatchDogsDS5
         readonly DispatcherTimer _toastTimer;
 
         Forms.NotifyIcon _trayIcon;
+        System.Drawing.Icon _trayImage;
         Forms.ToolStripMenuItem _trayToggleItem;
         Forms.ToolStripMenuItem _trayOpenItem;
         Forms.ToolStripMenuItem _trayDiagItem;
@@ -75,6 +76,8 @@ namespace WatchDogsDS5
             WeaponArchetype.PrecisionSniper,
             WeaponArchetype.HeavyOrdnance
         };
+
+        readonly bool _snapshot = Array.IndexOf(Environment.GetCommandLineArgs(), "--snap") >= 0;
 
         public MainWindow()
         {
@@ -103,7 +106,7 @@ namespace WatchDogsDS5
             _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
             _animTimer.Tick += AnimTimer_Tick;
 
-            InitTrayIcon();
+            if (!_snapshot) InitTrayIcon();
             LoadConfigAndPopulateUi();
             ApplyLanguage();
             RefreshPluginStatus();
@@ -201,13 +204,14 @@ namespace WatchDogsDS5
 
             _pollTimer.Stop();
             _animTimer.Stop();
-            StopEngine(showToast: false);
+            if (!_snapshot) StopEngine(showToast: false);
             try
             {
                 if (_trayIcon != null)
                 {
                     _trayIcon.Visible = false;
                     _trayIcon.Dispose();
+                    _trayImage?.Dispose();
                 }
             }
             catch { }
@@ -217,27 +221,11 @@ namespace WatchDogsDS5
         {
             try
             {
-                using var bmp = new Bitmap(32, 32);
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.Clear(System.Drawing.Color.Transparent);
-                    using var bgBrush = new System.Drawing.Drawing2D.LinearGradientBrush(
-                        new Rectangle(2, 2, 28, 28),
-                        System.Drawing.Color.FromArgb(0, 212, 255),
-                        System.Drawing.Color.FromArgb(37, 99, 235),
-                        45f);
-                    g.FillEllipse(bgBrush, 2, 2, 28, 28);
-                    using var pen = new System.Drawing.Pen(System.Drawing.Color.White, 2.4f);
-                    g.DrawArc(pen, 8, 9, 16, 14, 190, 160);
-                    g.FillEllipse(System.Drawing.Brushes.White, 10, 15, 4, 4);
-                    g.FillEllipse(System.Drawing.Brushes.White, 18, 15, 4, 4);
-                }
-
-                var hIcon = bmp.GetHicon();
+                using var stream = System.Windows.Application.GetResourceStream(new Uri("Signal.ico", UriKind.Relative)).Stream;
+                _trayImage = new System.Drawing.Icon(stream, 32, 32);
                 _trayIcon = new Forms.NotifyIcon
                 {
-                    Icon = System.Drawing.Icon.FromHandle(hIcon),
+                    Icon = _trayImage,
                     Text = "Watch Dogs 1 · DualSense Hub",
                     Visible = true
                 };
@@ -741,6 +729,7 @@ namespace WatchDogsDS5
                 TxtEnginePill.Foreground = (MediaBrush)FindResource("TextMain");
 
                 BtnStartStop.Content = Strings.T("btn.stop");
+                BtnStartStop.Foreground = System.Windows.Media.Brushes.White;
                 BtnStartStop.Background = (System.Windows.Media.Brush)FindResource("StopBtnGrad");
             }
             else
@@ -751,6 +740,7 @@ namespace WatchDogsDS5
                 TxtEnginePill.Foreground = (MediaBrush)FindResource("TextSub");
 
                 BtnStartStop.Content = Strings.T("btn.start");
+                BtnStartStop.ClearValue(Control.ForegroundProperty);
                 BtnStartStop.Background = (System.Windows.Media.Brush)FindResource("PrimaryBtnGrad");
             }
 
@@ -776,7 +766,7 @@ namespace WatchDogsDS5
                     ? "DualSense Wireless Controller"
                     : _lastDetectedPadName;
             }
-            else if (!_hardwareBusy)
+            else if (!_snapshot && !_hardwareBusy)
             {
                 _hidProbeTicks++;
                 if (_hidProbeTicks == 1 || _hidProbeTicks % 2 == 0)
@@ -839,8 +829,64 @@ namespace WatchDogsDS5
             }
         }
 
+        void BtnShortcut_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    "Watch Dogs 1 - DualSense.lnk");
+                if (File.Exists(path))
+                {
+                    ShowToast(Strings.IsEn ? "Desktop shortcut already exists" : "桌面快捷方式已存在");
+                    return;
+                }
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+                dynamic link = shell.CreateShortcut(path);
+                link.TargetPath = Environment.ProcessPath;
+                link.WorkingDirectory = _appDir;
+                link.IconLocation = Environment.ProcessPath + ",0";
+                link.Save();
+                ShowToast(Strings.IsEn ? "Desktop shortcut created" : "已创建桌面快捷方式");
+            }
+            catch (Exception ex) { ShowToast(ex.Message, isError: true); }
+        }
+
+        string FeedbackStatus()
+        {
+            bool en = Strings.IsEn;
+            string idle = en ? "Start the engine and enter the game to see the active profile." : "启动驱动并进入游戏后，这里会显示反馈类型和识别来源。";
+            try
+            {
+                if (_engineProc == null || _engineProc.HasExited) return idle;
+                string path = Path.Combine(_appDir, "logs", "feedback.log");
+                if (!File.Exists(path)) return idle;
+                var f = File.ReadAllText(path).Split('|');
+                if (f.Length != 6 || f[0] != _engineProc.Id.ToString()) return idle;
+                if (f[1] == "idle") return en ? "Waiting for game focus" : "等待游戏切至前台";
+                if (f[1] == "vehicle") return en ? "Driving feedback" : "驾驶反馈";
+                if (f[1] == "paused") return en ? "Feedback paused" : "反馈已暂停";
+                string source = f[3] switch
+                {
+                    "1" => en ? "Stick prediction" : "摇杆预测",
+                    "3" => en ? "Game wheel" : "游戏轮盘",
+                    "5" => en ? "Ammo change" : "弹药变化",
+                    _ => en ? "Default" : "默认配置"
+                };
+                string bridge = f[1] == "fallback" ? (en ? "Standalone" : "独立模式")
+                    : (en ? $"Ammo {f[4]}/6 · Wheel " : $"弹药 {f[4]}/6 · 轮盘监听") +
+                      (f[5] == "True" ? (en ? "on" : "开") : (en ? "off" : "关"));
+                string label = WeaponProfiles.DisplayName(f[2], en);
+                int start = label.IndexOf('[');
+                if (start >= 0 && label.EndsWith("]")) label = label.Substring(start + 1).TrimEnd(']');
+                return $"{label}   /   {source}   ·   {bridge}";
+            }
+            catch (Exception) { return idle; }
+        }
+
         void UpdateGameTelemetryUi()
         {
+            TxtFeedback.Text = FeedbackStatus();
+            DotLua.Fill = (MediaBrush)FindResource("AmberBrush");
             bool gameAlive = false;
             try { gameAlive = Process.GetProcessesByName("watch_dogs").Length > 0; } catch { }
 
@@ -853,7 +899,7 @@ namespace WatchDogsDS5
             {
                 GameStateDot.Fill = (MediaBrush)FindResource("TextMuted");
                 TxtGameState.Text = Strings.T("game.wait");
-                TxtGameDetail.Text = IsEngineRunning() ? "Engine Standby · Watch Dogs 1" : "Idle";
+                TxtGameDetail.Text = IsEngineRunning() ? (Strings.IsEn ? "Engine ready" : "驱动已就绪") : (Strings.IsEn ? "Idle" : "待机");
                 DotLua.Fill = (MediaBrush)FindResource("AmberBrush");
                 return;
             }
@@ -864,7 +910,7 @@ namespace WatchDogsDS5
                 try
                 {
                     var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(statePath);
-                    if (age.TotalSeconds < 6)
+                    if (age.TotalSeconds < 2.2)
                     {
                         var bridge = new GameStateBridge(statePath);
                         var st = bridge.Poll();
@@ -1212,13 +1258,18 @@ namespace WatchDogsDS5
             bool valid = IsValidGameDir(gameDir);
 
             bool bridgeOk = valid && Directory.Exists(Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge"));
+            const string script = @"workspace\domino\user\windycity\mods\ds5_bridge\autostart.lua";
+            string bundled = Path.Combine(_gameFilesDir, "ds5_bridge", script);
+            string installed = valid ? Path.Combine(gameDir, "data_win64", "mods", "ds5_bridge", script) : "";
+            bool updateLua = bridgeOk && File.Exists(bundled) && (!File.Exists(installed) || !SameFileHash(bundled, installed));
+            BtnLuaUpdate.Visibility = updateLua ? Visibility.Visible : Visibility.Collapsed;
             string dstAsi = valid ? Path.Combine(gameDir, "bin", "zDS5AudioRouter.asi") : "";
             string srcAsi = Path.Combine(_gameFilesDir, "zDS5AudioRouter.asi");
             bool asiExists = valid && File.Exists(dstAsi);
             bool asiLatest = asiExists && File.Exists(srcAsi) && SameFileHash(dstAsi, srcAsi);
 
-            DotBridgeInst.Fill = (MediaBrush)FindResource(bridgeOk ? "GreenBrush" : "AmberBrush");
-            TxtBridgeStatus.Text = bridgeOk ? Strings.T("st.ok") : Strings.T("st.miss");
+            DotBridgeInst.Fill = (MediaBrush)FindResource(bridgeOk && !updateLua ? "GreenBrush" : "AmberBrush");
+            TxtBridgeStatus.Text = updateLua ? (Strings.IsEn ? "Update available" : "可更新") : bridgeOk ? Strings.T("st.ok") : Strings.T("st.miss");
 
             DotAsiInst.Fill = (MediaBrush)FindResource(asiLatest ? "GreenBrush" : (asiExists ? "CyanBrush" : "AmberBrush"));
             if (asiLatest)
@@ -1657,7 +1708,9 @@ namespace WatchDogsDS5
             TxtAppTitle.Text = Strings.T("app.title");
             TxtTitleVersion.Text = "v" + SuiteVersion;
             TxtAboutVersion.Text = $"Watch Dogs 1 · DualSense Suite v{SuiteVersion}";
-            TxtBrandSub.Text = Strings.T("app.brand.sub");
+            TxtBrandSub.Text = Strings.IsEn ? "DualSense  /  Control Hub" : "DualSense  /  控制中心";
+            BtnShortcut.Content = Strings.IsEn ? "Create desktop shortcut" : "创建桌面快捷方式";
+            BtnLuaUpdate.Content = Strings.IsEn ? "Lua bridge update available  →  Open Setup and select Install / Update Plugins" : "检测到旧版 Lua 状态桥  →  前往部署页面，点击「安装 / 更新游戏插件」";
             BtnLang.Content = Strings.IsEn ? "中文" : "EN";
 
             TxtNavDash.Text = Strings.T("nav.dash");
@@ -1666,6 +1719,7 @@ namespace WatchDogsDS5
             TxtNavTouchpad.Text = Strings.T("nav.touchpad");
             TxtNavSetup.Text = Strings.T("nav.setup");
 
+            if (_snapshot) TxtDevBadge.Text = Strings.IsEn ? "USB  /  DualSense + Edge" : "USB  /  DualSense 与 Edge";
             TxtHeroSub.Text = Strings.IsEn
                 ? "USB 4ch LRA HD Haptics · 8-Tier Adaptive Triggers · XAudio2 Exclusive Pad Speaker"
                 : "USB 4ch LRA HD 触觉 · 8 档自适应扳机 · XAudio2 专属电话喇叭";

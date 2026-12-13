@@ -50,7 +50,7 @@ local AMMO_ITEMS = {
 }
 
 local frame = 0
-local ammoCursor = 1
+local extraCursor = 7
 local ammoCache = {}
 local ammoDirty = false
 local eventQueue = {}
@@ -101,18 +101,16 @@ end
 local function FileWrite(path, text)
     local ok, fh = pcall(io.open, path, "w")
     if not ok or not fh then return false end
-    pcall(function() fh:write(text) fh:close() end)
-    return true
+    local written, result = pcall(function() return fh:write(text) end)
+    local closed = pcall(function() fh:close() end)
+    return written and result ~= nil and closed
 end
 
 local function StepAmmoAndBattery(pawn)
     if not pawn then return end
-    local total = #AMMO_ITEMS
-    for _ = 1, 2 do
-        local item = AMMO_ITEMS[ammoCursor]
-        ammoCursor = ammoCursor + 1
-        if ammoCursor > total then ammoCursor = 1 end
-
+    -- Sample all six feedback channels, alternating the two unrelated counters.
+    for i = 1, 7 do
+        local item = AMMO_ITEMS[i == 7 and extraCursor or i]
         local cnt = Safe(GetItemCount, pawn, item[1])
         if type(cnt) == "number" then
             local icnt = math.floor(cnt + 0.5)
@@ -135,11 +133,11 @@ local function StepAmmoAndBattery(pawn)
             end
         end
     end
+    extraCursor = 15 - extraCursor
 end
 
 local function FlushAmmoFile()
     if not ammoDirty then return end
-    ammoDirty = false
     local parts = {}
     for _, item in ipairs(AMMO_ITEMS) do
         local key = item[2]
@@ -148,7 +146,7 @@ local function FlushAmmoFile()
             table.insert(parts, key .. ":" .. tostring(c))
         end
     end
-    FileWrite(AMMO_FILE, table.concat(parts, ","))
+    ammoDirty = not FileWrite(AMMO_FILE, table.concat(parts, ","))
 end
 
 local function SampleMotion(pawn)
@@ -329,10 +327,9 @@ function script:OnUpdate()
         SampleMotion(pawn)
         if frame % 2 == 0 then
             SampleAction(pawn)
-        else
-            StepAmmoAndBattery(pawn)
-            FlushAmmoFile()
         end
+        StepAmmoAndBattery(pawn)
+        FlushAmmoFile()
 
         FlushState()
     end)

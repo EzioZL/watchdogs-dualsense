@@ -11,13 +11,15 @@
     <AssemblyName>WatchDogs_DS5</AssemblyName>
     <RootNamespace>WatchDogsDS5</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.2</Version>
+    <ApplicationIcon>Signal.ico</ApplicationIcon>
+    <Version>1.1.3</Version>
     <Product>Watch Dogs DualSense Hub</Product>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Signal.ico"/>
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 

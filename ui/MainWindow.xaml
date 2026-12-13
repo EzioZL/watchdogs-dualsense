@@ -1,7 +1,7 @@
 <Window x:Class="WatchDogsDS5.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Watch Dogs 1 · DualSense Hub"
+        Icon="Signal.ico" Title="Watch Dogs 1 · DualSense Hub"
         Width="1050" Height="760"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
@@ -18,7 +18,7 @@
         <Border Background="{StaticResource BgDeep}"
                 BorderBrush="{StaticResource CardBorder}"
                 BorderThickness="1"
-                CornerRadius="16"
+                CornerRadius="2"
                 ClipToBounds="True">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.62"/>
@@ -31,7 +31,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- ══════════════════ CUSTOM TITLE BAR ══════════════════ -->
-                <Border Grid.Row="0" Background="#0C111C" BorderBrush="#1C283D" BorderThickness="0,0,0,1"
+                <Border Grid.Row="0" Background="#0A0F11" BorderBrush="#1C282c" BorderThickness="0,0,0,1"
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                     <Grid Margin="18,0,12,0">
                         <Grid.ColumnDefinitions>
@@ -42,24 +42,26 @@
 
                         <!-- Brand Mark -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource PrimaryBtnGrad}" Margin="0,0,11,0">
-                                <Path Data="M 6,16 C 6,11 9,9 14,9 C 19,9 22,11 22,16 L 23,20 C 23,22 21,23 19.5,21.5 L 17.5,19 L 10.5,19 L 8.5,21.5 C 7,23 5,22 5,20 Z"
-                                      Fill="White" Stretch="Uniform" Margin="5"/>
-                            </Border>
+                            <Viewbox Width="32" Height="32" Margin="0,0,12,0">
+                                <Canvas Width="64" Height="64">
+                                    <Path Fill="{StaticResource CyanBrush}" Data="M1,12 L12,1 H33 V5 H14 L5,14 V27 H1 Z M63,52 L52,63 H31 V59 H50 L59,50 V37 H63 Z M29,8 H35 V12 H39 V18 H35 V22 H29 V18 H25 V12 H29 Z"/>
+                                    <Path Fill="White" Data="M8,20 H16 L23,39 L32,23 L41,39 L48,20 H56 L43,52 H40 L32,38 L24,52 H21 Z"/>
+                                </Canvas>
+                            </Viewbox>
                             <TextBlock x:Name="TxtAppTitle" Text="看门狗 1 · DualSense 控制中心"
                                        Foreground="{StaticResource TextMain}" FontSize="14" FontWeight="SemiBold"
                                        VerticalAlignment="Center"/>
-                            <Border Background="#17243A" BorderBrush="#263B5E" BorderThickness="1" CornerRadius="6"
+                            <Border Background="#172428" BorderBrush="#263B3f" BorderThickness="1" CornerRadius="2"
                                     Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="TxtTitleVersion" Text="v1.0.2" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtTitleVersion" Text="v1.1.3" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
 
                         <!-- Right Controls: Live Engine Pill + Lang Switch + Min/Close -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <!-- Live Status Pill -->
-                            <Border x:Name="EnginePillBorder" Background="#141F30" BorderBrush="#25354E" BorderThickness="1"
-                                    CornerRadius="12" Padding="11,4" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Border x:Name="EnginePillBorder" Background="#141F23" BorderBrush="#253539" BorderThickness="1"
+                                    CornerRadius="2" Padding="11,4" Margin="0,0,10,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Ellipse x:Name="EnginePillDot" Width="8" Height="8" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
                                     <TextBlock x:Name="TxtEnginePill" Text="驱动未启动" Foreground="{StaticResource TextSub}" FontSize="12" FontWeight="Medium"/>
@@ -89,7 +91,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- LEFT NAVIGATION SIDEBAR -->
-                    <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="#1A2538" BorderThickness="0,0,1,0">
+                    <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="#334248" BorderThickness="0,0,1,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -99,10 +101,16 @@
 
                             <!-- Subtitle header -->
                             <StackPanel Grid.Row="0" Margin="20,18,16,12">
-                                <TextBlock Text="PS5 × ctOS" Foreground="{StaticResource CyanBrush}" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock FontFamily="Consolas" FontWeight="Bold" FontSize="25" Foreground="White"><Run Text="WATCH"/><Run Text="_" Foreground="{StaticResource CyanBrush}"/><Run Text="DOGS"/></TextBlock>
                                 <TextBlock x:Name="TxtBrandSub" Text="ctOS × PS5 旗舰适配套件" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,2,0,0"/>
                             </StackPanel>
 
+                            <Grid Grid.Row="1" VerticalAlignment="Bottom" Height="125" IsHitTestVisible="False" ClipToBounds="True" Margin="1,0,1,12">
+                                <Path Stroke="#455E63" StrokeThickness="1" Data="M-4,108 H226 M0,106 V90 H14 V75 H22 V102 H28 V70 H39 V64 H46 V97 H52 V58 H56 V37 H61 V18 M61,37 H70 V18 M70,37 H73 V49 H78 V76 H84 V90 H91 V71 H98 V97 H105 V54 H110 V47 H117 V54 H122 V98 H130 V72 H136 V83 H145 V66 H151 V56 H158 V64 H163 V97 H172 V82 H177 V44 L186,37 L195,44 V96 H203 V75 H218 V96 H226"/>
+                                <Path Stroke="#53DFE1" StrokeThickness="1" Data="M0,88 L34,88 65,57 112,85 152,71 185,85 223,47"/>
+                                <Path Fill="#60EEF0" Data="M32,86 h5 v5 h-5 Z M63,55 h5 v5 h-5 Z M110,83 h5 v5 h-5 Z M150,69 h5 v5 h-5 Z M183,83 h5 v5 h-5 Z"/>
+                                <TextBlock Text="CHI  /  41.88 N    87.63 W" FontFamily="Consolas" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Bottom" Margin="18,0,0,0"/>
+                            </Grid>
                             <!-- Nav Tabs -->
                             <StackPanel Grid.Row="1" Margin="0,4,0,0">
                                 <RadioButton x:Name="NavDash" Style="{StaticResource NavRadioStyle}" IsChecked="True" Checked="Nav_Checked" Tag="0">
@@ -147,8 +155,8 @@
                             </StackPanel>
 
                             <!-- Sidebar Footer: Live Game Telemetry Mini Card -->
-                            <Border Grid.Row="2" Margin="12,0,12,14" Padding="12,10" CornerRadius="11"
-                                    Background="#111A29" BorderBrush="#1F2E46" BorderThickness="1">
+                            <Border Grid.Row="2" Margin="12,0,12,14" Padding="12,10" CornerRadius="2"
+                                    Background="#111A1e" BorderBrush="#1F2E32" BorderThickness="1">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Ellipse x:Name="GameStateDot" Width="7" Height="7" Fill="{StaticResource TextMuted}" Margin="0,0,7,0"/>
@@ -170,20 +178,37 @@
 
                                 <!-- ═══════════════ PAGE 0: DASHBOARD ═══════════════ -->
                                 <StackPanel x:Name="PageDash" Visibility="Visible">
+                                    <DockPanel Margin="0,0,0,12" LastChildFill="True">
+                                        <TextBlock Text="01   /   ctOS   //   SYSTEM" Foreground="{StaticResource CyanBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Margin="0,0,12,0"/>
+                                        <Border Height="1" Background="{StaticResource CardBorder}"/>
+                                    </DockPanel>
 
                                     <!-- Hero Card with Live Vector DualSense & Glowing Lightbar -->
-                                    <Border Background="{StaticResource HeroCardBg}" BorderBrush="#263958" BorderThickness="1"
-                                            CornerRadius="16" Padding="24,22" Margin="0,0,0,16">
+                                    <Border Background="{StaticResource HeroCardBg}" BorderBrush="#3B555C" BorderThickness="1"
+                                            CornerRadius="2" Padding="24,22" Margin="0,0,0,16">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="260"/>
                                             </Grid.ColumnDefinitions>
 
+                                            <Grid Grid.ColumnSpan="2" Margin="-23,-21" ClipToBounds="True" IsHitTestVisible="False">
+                                                <Rectangle Fill="{StaticResource StreetGrid}" Opacity="0.8"/>
+                                                <Viewbox Stretch="Fill">
+                                                    <Canvas Width="740" Height="205">
+                                                        <Path Stroke="#335057" StrokeThickness="2" Data="M330,0 L552,205 M460,0 L740,189 M740,36 L480,205 M389,0 V205 M421,0 V205 M675,0 V205 M332,43 H740 M332,153 H740"/>
+                                                        <Path Stroke="#0A1518" StrokeThickness="15" Data="M575,-8 L513,54 513,96 485,124 452,124 370,206 M513,96 L740,96"/>
+                                                        <Path Stroke="#42AEB7" StrokeThickness="1" Data="M403,0 L442,39 442,82 485,125 535,125 M740,28 L668,28 613,83 M740,189 H680 L647,156 M428,205 V178 L485,121"/>
+                                                        <Path Fill="#65F4F4" Data="M439,36 h6 v6 h-6 Z M665,25 h6 v6 h-6 Z M425,175 h6 v6 h-6 Z M677,186 h6 v6 h-6 Z"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#14262B" Offset="0"/><GradientStop Color="#F214262B" Offset=".40"/><GradientStop Color="#0014262B" Offset=".72"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+                                                <Path Stroke="#65E5E9" StrokeThickness="3" Data="M0,37 V0 H95 M102,0 H115"/>
+                                            </Grid>
                                             <!-- Left Hero Info & CTA -->
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                                <Border x:Name="HeroDevBadge" Background="#162840" BorderBrush="#244269" BorderThickness="1"
-                                                        CornerRadius="12" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                                <Border x:Name="HeroDevBadge" Background="#16282c" BorderBrush="#244246" BorderThickness="1"
+                                                        CornerRadius="2" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,12">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Ellipse x:Name="HeroDevDot" Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,7,0"/>
                                                         <TextBlock x:Name="TxtDevBadge" Text="正在检测 USB 手柄…" Foreground="{StaticResource TextMain}" FontSize="12"/>
@@ -209,7 +234,7 @@
                                                 <Canvas Width="260" Height="166">
                                                     <!-- Ambient radial lightbar aura -->
                                                     <Ellipse x:Name="DsAura" Canvas.Left="68" Canvas.Top="18" Width="124" Height="56"
-                                                             Fill="#00D4FF" Opacity="0.22">
+                                                             Fill="#55E5E9" Opacity="0.22">
                                                         <Ellipse.Effect>
                                                             <BlurEffect Radius="26"/>
                                                         </Ellipse.Effect>
@@ -217,33 +242,34 @@
 
                                                     <!-- Controller outer shell silhouette -->
                                                     <Path Data="M 62,32 C 80,26 180,26 198,32 C 218,38 232,58 240,94 C 247,126 242,150 225,154 C 210,157 198,142 186,120 C 178,108 166,105 130,105 C 94,105 82,108 74,120 C 62,142 50,157 35,154 C 18,150 13,126 20,94 C 28,58 42,38 62,32 Z"
-                                                          Fill="#1C2638" Stroke="#33486B" StrokeThickness="2"/>
+                                                          Fill="#E1E9E9" Stroke="#ADD1D5" StrokeThickness="2"/>
 
                                                     <!-- Dark lower core accent -->
                                                     <Path Data="M 80,82 C 92,76 168,76 180,82 L 176,108 C 162,104 98,104 84,108 Z"
-                                                          Fill="#0E1522"/>
+                                                          Fill="#142327"/>
 
                                                     <!-- Touchpad Trapezoid -->
-                                                    <Polygon Points="86,34 174,34 168,74 92,74" Fill="#131D2E" Stroke="#2A3C5B" StrokeThickness="1.3"/>
+                                                    <Polygon Points="86,34 174,34 168,74 92,74" Fill="#203539" Stroke="#49747A" StrokeThickness="1.3"/>
 
+                                                    <TextBlock Canvas.Left="110" Canvas.Top="45" FontFamily="Consolas" FontSize="15" Foreground="#CAF4F4" FontWeight="Bold" Text="ctOS"/>
                                                     <!-- Left & Right Live Glowing Lightbar Strips -->
                                                     <Line x:Name="DsLightLeftGlow" X1="85" Y1="36" X2="91" Y2="73"
-                                                          Stroke="#00D4FF" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
+                                                          Stroke="#55E5E9" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
                                                         <Line.Effect>
                                                             <BlurEffect Radius="7"/>
                                                         </Line.Effect>
                                                     </Line>
                                                     <Line x:Name="DsLightLeft" X1="85" Y1="36" X2="91" Y2="73"
-                                                          Stroke="#00D4FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                          Stroke="#55E5E9" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
 
                                                     <Line x:Name="DsLightRightGlow" X1="175" Y1="36" X2="169" Y2="73"
-                                                          Stroke="#00D4FF" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
+                                                          Stroke="#55E5E9" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75">
                                                         <Line.Effect>
                                                             <BlurEffect Radius="7"/>
                                                         </Line.Effect>
                                                     </Line>
                                                     <Line x:Name="DsLightRight" X1="175" Y1="36" X2="169" Y2="73"
-                                                          Stroke="#00D4FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                          Stroke="#55E5E9" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
 
                                                     <!-- 5 White Bottom Player LEDs -->
                                                     <StackPanel Canvas.Left="104" Canvas.Top="77" Orientation="Horizontal">
@@ -256,19 +282,20 @@
 
                                                     <!-- D-Pad -->
                                                     <Path Data="M 55,54 H 63 V 62 H 71 V 70 H 63 V 78 H 55 V 70 H 47 V 62 H 55 Z"
-                                                          Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+                                                          Fill="#19272A" Stroke="#537579" StrokeThickness="1"/>
 
                                                     <!-- Face Buttons -->
-                                                    <Ellipse Canvas.Left="195" Canvas.Top="49" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
-                                                    <Ellipse Canvas.Left="208" Canvas.Top="61" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
-                                                    <Ellipse Canvas.Left="195" Canvas.Top="73" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
-                                                    <Ellipse Canvas.Left="182" Canvas.Top="61" Width="11" Height="11" Fill="#2A3A54" Stroke="#3D5275" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="195" Canvas.Top="49" Width="11" Height="11" Fill="#19272A" Stroke="#537579" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="208" Canvas.Top="61" Width="11" Height="11" Fill="#19272A" Stroke="#537579" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="195" Canvas.Top="73" Width="11" Height="11" Fill="#19272A" Stroke="#537579" StrokeThickness="1"/>
+                                                    <Ellipse Canvas.Left="182" Canvas.Top="61" Width="11" Height="11" Fill="#19272A" Stroke="#537579" StrokeThickness="1"/>
 
+                                                    <Path Stroke="#9DD8DB" StrokeThickness="1" Data="M198,57 L201,51 204,57 Z M198,76 L203,81 M203,76 L198,81 M185,64 h5 v5 h-5 Z M216,66 A3,3 0 1 1 210,66 A3,3 0 1 1 216,66"/>
                                                     <!-- Left & Right Analog Sticks -->
-                                                    <Ellipse Canvas.Left="84" Canvas.Top="80" Width="28" Height="28" Fill="#151F30" Stroke="#3A4E70" StrokeThickness="2"/>
-                                                    <Ellipse Canvas.Left="90" Canvas.Top="86" Width="16" Height="16" Fill="#23324B"/>
-                                                    <Ellipse Canvas.Left="148" Canvas.Top="80" Width="28" Height="28" Fill="#151F30" Stroke="#3A4E70" StrokeThickness="2"/>
-                                                    <Ellipse Canvas.Left="154" Canvas.Top="86" Width="16" Height="16" Fill="#23324B"/>
+                                                    <Ellipse Canvas.Left="84" Canvas.Top="80" Width="28" Height="28" Fill="#151F23" Stroke="#3A4E70" StrokeThickness="2"/>
+                                                    <Ellipse Canvas.Left="90" Canvas.Top="86" Width="16" Height="16" Fill="#233236"/>
+                                                    <Ellipse Canvas.Left="148" Canvas.Top="80" Width="28" Height="28" Fill="#151F23" Stroke="#3A4E70" StrokeThickness="2"/>
+                                                    <Ellipse Canvas.Left="154" Canvas.Top="86" Width="16" Height="16" Fill="#233236"/>
 
                                                     <!-- Speaker pinhole grille -->
                                                     <Ellipse Canvas.Left="125" Canvas.Top="91" Width="2.5" Height="2.5" Fill="#475569"/>
@@ -324,10 +351,17 @@
                                         </Border>
                                     </UniformGrid>
 
+                                    <Border Background="#142528" BorderThickness="3,0,0,0" BorderBrush="{StaticResource CyanBrush}" Padding="13,9" Margin="0,0,0,14">
+                                        <DockPanel>
+                                            <TextBlock Text="ctOS  /  DS5" FontFamily="Consolas" FontWeight="Bold" Foreground="{StaticResource CyanBrush}" Margin="0,0,18,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="TxtFeedback" FontSize="12" Foreground="{StaticResource TextMain}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <Button x:Name="BtnLuaUpdate" Style="{StaticResource ChipButton}" Visibility="Collapsed" Margin="0,0,0,12" Foreground="{StaticResource AmberBrush}" Click="BtnQuickInstallNav_Click"/>
                                     <!-- OTA Update Available Banner (auto-shows when newer GitHub Release exists) -->
                                     <Border x:Name="BannerOtaUpdate" Visibility="Collapsed"
-                                            Background="#102235" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
-                                            CornerRadius="12" Padding="16,13" Margin="0,0,0,14">
+                                            Background="#102226" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
+                                            CornerRadius="2" Padding="16,13" Margin="0,0,0,14">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -353,7 +387,7 @@
                                     <!-- ViGEmBus Missing Warning Banner (auto-hides once installed) -->
                                     <Border x:Name="BannerVigemWarn" Visibility="Collapsed"
                                             Background="#1E1912" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
-                                            CornerRadius="12" Padding="16,13" Margin="0,0,0,16">
+                                            CornerRadius="2" Padding="16,13" Margin="0,0,0,16">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -382,7 +416,7 @@
 
                                             <UniformGrid Columns="2">
                                                 <!-- Toggle 1: VirtualPad -->
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="0,0,7,10">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="15,13" Margin="0,0,7,10">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -398,7 +432,7 @@
                                                 </Border>
 
                                                 <!-- Toggle 2: VoiceRadioFilter -->
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="7,0,0,10">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="15,13" Margin="7,0,0,10">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -414,7 +448,7 @@
                                                 </Border>
 
                                                 <!-- Toggle 3: AutoStart -->
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="0,0,7,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="15,13" Margin="0,0,7,0">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -430,7 +464,7 @@
                                                 </Border>
 
                                                 <!-- Toggle 4: MinimizeToTray -->
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="7,0,0,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="15,13" Margin="7,0,0,0">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -451,6 +485,10 @@
 
                                 <!-- ═══════════════ PAGE 1: TRIGGERS & HAPTICS ═══════════════ -->
                                 <StackPanel x:Name="PageTriggers" Visibility="Collapsed">
+                                    <DockPanel Margin="0,0,0,12" LastChildFill="True">
+                                        <TextBlock Text="02   /   INPUT   //   HAPTICS" Foreground="{StaticResource CyanBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Margin="0,0,12,0"/>
+                                        <Border Height="1" Background="{StaticResource CardBorder}"/>
+                                    </DockPanel>
 
                                     <!-- Adaptive Triggers Card -->
                                     <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
@@ -481,7 +519,7 @@
                                             <Slider x:Name="SldTrAim" Style="{StaticResource ModernSlider}" Minimum="30" Maximum="180" Value="85" ValueChanged="SliderChanged" Margin="0,0,0,18"/>
 
                                             <!-- Live Trigger Preview Box -->
-                                            <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14">
+                                            <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="16,14">
                                                 <StackPanel>
                                                     <TextBlock x:Name="TxtTrPreview" Text="实机扳机试手（选择武器体验 4 秒）" Foreground="{StaticResource TextMain}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                                     <Grid>
@@ -499,16 +537,16 @@
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <Border Background="#172235" CornerRadius="5" Height="10" VerticalAlignment="Center" ClipToBounds="True">
+                                                        <Border Background="#172226" CornerRadius="5" Height="10" VerticalAlignment="Center" ClipToBounds="True">
                                                             <Grid x:Name="TriggerTravelGrid">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition x:Name="ColFreeTravel" Width="20*"/>
                                                                     <ColumnDefinition x:Name="ColResistZone" Width="40*"/>
                                                                     <ColumnDefinition x:Name="ColAfterBreak" Width="40*"/>
                                                                 </Grid.ColumnDefinitions>
-                                                                <Border Grid.Column="0" Background="#25344E"/>
+                                                                <Border Grid.Column="0" Background="#253438"/>
                                                                 <Border x:Name="BarResistZone" Grid.Column="1" Background="{StaticResource PrimaryBtnGrad}"/>
-                                                                <Border Grid.Column="2" Background="#131D2E"/>
+                                                                <Border Grid.Column="2" Background="#203539"/>
                                                             </Grid>
                                                         </Border>
                                                         <TextBlock x:Name="TxtWeaponSpec" Grid.Column="1" Text="TakeUp 22 · Break 54 · Force 198"
@@ -560,6 +598,10 @@
 
                                 <!-- ═══════════════ PAGE 2: SPEAKER & LIGHTBAR ═══════════════ -->
                                 <StackPanel x:Name="PageAudio" Visibility="Collapsed">
+                                    <DockPanel Margin="0,0,0,12" LastChildFill="True">
+                                        <TextBlock Text="03   /   AUDIO   //   LIGHT" Foreground="{StaticResource CyanBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Margin="0,0,12,0"/>
+                                        <Border Height="1" Background="{StaticResource CardBorder}"/>
+                                    </DockPanel>
 
                                     <!-- Speaker & Mic Card -->
                                     <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
@@ -665,7 +707,7 @@
                                                     <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#FF8C00" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCCombat" Text="交火琥珀"/></StackPanel>
                                                 </Button>
                                                 <Button Style="{StaticResource ChipButton}" Margin="4,0,4,0" Tag="wanted" Click="BtnLightTest_Click">
-                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#3B82F6" Margin="0,0,4,0"/><Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCWanted" Text="警车红蓝爆闪"/></StackPanel>
+                                                    <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#76DADF" Margin="0,0,4,0"/><Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCWanted" Text="警车红蓝爆闪"/></StackPanel>
                                                 </Button>
                                                 <Button Style="{StaticResource ChipButton}" Margin="8,0,0,0" Tag="crit" Click="BtnLightTest_Click">
                                                     <StackPanel Orientation="Horizontal"><Ellipse Width="9" Height="9" Fill="#EF4444" Margin="0,0,8,0"/><TextBlock x:Name="TxtLbCCrit" Text="残血警报红"/></StackPanel>
@@ -677,6 +719,10 @@
 
                                 <!-- ═══════════════ PAGE 3: TOUCHPAD & CONTROLS ═══════════════ -->
                                 <StackPanel x:Name="PageTouchpad" Visibility="Collapsed">
+                                    <DockPanel Margin="0,0,0,12" LastChildFill="True">
+                                        <TextBlock Text="04   /   TOUCH   //   MOTION" Foreground="{StaticResource CyanBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Margin="0,0,12,0"/>
+                                        <Border Height="1" Background="{StaticResource CardBorder}"/>
+                                    </DockPanel>
 
                                     <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
                                         <StackPanel>
@@ -684,7 +730,7 @@
                                                        Foreground="{StaticResource TextMain}" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,16"/>
 
                                             <!-- Visual Split Touchpad Diagram -->
-                                            <Border Background="#0B111C" BorderBrush="#263B5E" BorderThickness="1.5" CornerRadius="14" Padding="18,16" Margin="0,0,0,16">
+                                            <Border Background="#0B1115" BorderBrush="#263B3f" BorderThickness="1.5" CornerRadius="2" Padding="18,16" Margin="0,0,0,16">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
@@ -692,7 +738,7 @@
                                                         <ColumnDefinition Width="*"/>
                                                     </Grid.ColumnDefinitions>
 
-                                                    <Border Grid.Column="0" Background="#131E31" BorderBrush="#2C446B" BorderThickness="1" CornerRadius="10" Padding="14,16">
+                                                    <Border Grid.Column="0" Background="#131E22" BorderBrush="#2C4448" BorderThickness="1" CornerRadius="2" Padding="14,16">
                                                         <StackPanel HorizontalAlignment="Center">
                                                             <TextBlock Text="LEFT CLICK" Foreground="{StaticResource CyanBrush}" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center"/>
                                                             <TextBlock x:Name="TxtTpLeftClick" Text="左半边按压：芝加哥大地图（0ms 瞬松扳机）"
@@ -701,9 +747,9 @@
                                                         </StackPanel>
                                                     </Border>
 
-                                                    <Rectangle Grid.Column="1" Width="2" Fill="#22324D" VerticalAlignment="Stretch" HorizontalAlignment="Center"/>
+                                                    <Rectangle Grid.Column="1" Width="2" Fill="#223236" VerticalAlignment="Stretch" HorizontalAlignment="Center"/>
 
-                                                    <Border Grid.Column="2" Background="#131E31" BorderBrush="#2C446B" BorderThickness="1" CornerRadius="10" Padding="14,16">
+                                                    <Border Grid.Column="2" Background="#131E22" BorderBrush="#2C4448" BorderThickness="1" CornerRadius="2" Padding="14,16">
                                                         <StackPanel HorizontalAlignment="Center">
                                                             <TextBlock Text="RIGHT CLICK" Foreground="{StaticResource PsBlueBrush}" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center"/>
                                                             <TextBlock x:Name="TxtTpRightClick" Text="右半边按压：掏出艾登智能手机"
@@ -716,7 +762,7 @@
 
                                             <!-- On-Foot vs In-Vehicle 4-way Swipe Reference -->
                                             <UniformGrid Columns="2">
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14" Margin="0,0,7,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="16,14" Margin="0,0,7,0">
                                                     <StackPanel>
                                                         <TextBlock x:Name="TxtTpFootH" Text="步行四向滑动（对标《对马岛之魂》）" Foreground="{StaticResource CyanBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                                         <TextBlock x:Name="TxtTpFootUp" Text="↑ 上滑：快速拔枪 / 收枪（△）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
@@ -726,7 +772,7 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="11" Padding="16,14" Margin="7,0,0,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="16,14" Margin="7,0,0,0">
                                                     <StackPanel>
                                                         <TextBlock x:Name="TxtTpVehH" Text="车内四向滑动（电台与视角完美兼容）" Foreground="{StaticResource PsBlueBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                                         <TextBlock x:Name="TxtTpVehUp" Text="↑ 上滑：切换驾驶视角（十字键左）" Foreground="{StaticResource TextMain}" FontSize="12.5" Margin="0,0,0,6"/>
@@ -870,7 +916,7 @@
                                                 </UniformGrid>
 
                                                 <!-- Extra Checkboxes -->
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="14,10">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="14,10">
                                                     <WrapPanel Orientation="Horizontal">
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,20,2">
                                                             <CheckBox x:Name="ChkGyroInvX" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center" Click="SettingChanged"/>
@@ -893,6 +939,10 @@
 
                                 <!-- ═══════════════ PAGE 4: SETUP & ABOUT ═══════════════ -->
                                 <StackPanel x:Name="PageSetup" Visibility="Collapsed">
+                                    <DockPanel Margin="0,0,0,12" LastChildFill="True">
+                                        <TextBlock Text="05   /   SYSTEM   //   SETUP" Foreground="{StaticResource CyanBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Margin="0,0,12,0"/>
+                                        <Border Height="1" Background="{StaticResource CardBorder}"/>
+                                    </DockPanel>
 
                                     <!-- One-Click Game Plugin Deployment -->
                                     <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
@@ -905,7 +955,7 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <Border Background="#0E1522" BorderBrush="#2A3C5B" BorderThickness="1" CornerRadius="9" Height="38">
+                                                <Border Background="#142327" BorderBrush="#49747A" BorderThickness="1" CornerRadius="2" Height="38">
                                                     <TextBox x:Name="TxtGamePath" VerticalContentAlignment="Center" Padding="12,0"
                                                              Background="Transparent" Foreground="{StaticResource TextMain}" CaretBrush="White"
                                                              BorderThickness="0" FontSize="12.5" TextChanged="TxtGamePath_TextChanged"/>
@@ -915,7 +965,7 @@
 
                                             <!-- Plugin & Driver Status Rows (2x2 clean grid) -->
                                             <UniformGrid Columns="2" Margin="0,0,0,12">
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,8">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="13,10" Margin="0,0,6,8">
                                                     <StackPanel>
                                                         <TextBlock Text="ds5_bridge (Lua State Mod)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -925,7 +975,7 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,8">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="13,10" Margin="6,0,0,8">
                                                     <StackPanel>
                                                         <TextBlock Text="zDS5AudioRouter.asi (XAudio2)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -935,7 +985,7 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="0,0,6,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="13,10" Margin="0,0,6,0">
                                                     <StackPanel>
                                                         <TextBlock Text="NexusTools / ASI Loader (Prerequisite)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -945,7 +995,7 @@
                                                     </StackPanel>
                                                 </Border>
 
-                                                <Border Background="#0E1522" BorderBrush="#1D2A40" BorderThickness="1" CornerRadius="10" Padding="13,10" Margin="6,0,0,0">
+                                                <Border Background="#142327" BorderBrush="#1D2A2e" BorderThickness="1" CornerRadius="2" Padding="13,10" Margin="6,0,0,0">
                                                     <StackPanel>
                                                         <TextBlock Text="ViGEmBus (Virtual Pad)" Foreground="{StaticResource TextMain}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -957,7 +1007,7 @@
                                             </UniformGrid>
 
                                             <!-- Vanilla Missing NexusTools Warning Banner -->
-                                            <Border x:Name="BannerNexusWarn" Visibility="Collapsed" Background="#1F190D" BorderBrush="#B47A1E" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,14">
+                                            <Border x:Name="BannerNexusWarn" Visibility="Collapsed" Background="#1F190D" BorderBrush="#B47A1E" BorderThickness="1" CornerRadius="2" Padding="14,10" Margin="0,0,0,14">
                                                 <StackPanel>
                                                     <TextBlock x:Name="TxtNexusWarnTitle" Text="未检测到 NexusTools 前置加载器（纯原版必看）" Foreground="{StaticResource AmberBrush}" FontSize="12.5" FontWeight="SemiBold"/>
                                                     <TextBlock x:Name="TxtNexusWarnDesc" Foreground="{StaticResource TextSub}" FontSize="11.5" LineHeight="18" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -989,9 +1039,10 @@
                                                 <Button x:Name="BtnExportDiag" Content="导出诊断日志" Style="{StaticResource ChipButton}" BorderBrush="{StaticResource CyanBrush}" Margin="0,0,10,8" Click="BtnExportDiag_Click"/>
                                                 <Button x:Name="BtnOpenCfg" Content="编辑 config.ini" Style="{StaticResource ChipButton}" Margin="0,0,10,8" Click="BtnOpenCfg_Click"/>
                                                 <Button x:Name="BtnOpenDir" Content="打开程序目录" Style="{StaticResource ChipButton}" Margin="0,0,10,8" Click="BtnOpenDir_Click"/>
+                                                <Button x:Name="BtnShortcut" Style="{StaticResource ChipButton}" Margin="0,0,10,8" Click="BtnShortcut_Click"/>
                                                 <Button x:Name="BtnResetDef" Content="恢复默认配置" Style="{StaticResource ChipButton}" Margin="0,0,0,8" Click="BtnResetDef_Click"/>
                                             </WrapPanel>
-                                            <TextBlock x:Name="TxtAboutVersion" Text="Watch Dogs 1 · DualSense Suite v1.0.3"
+                                            <TextBlock x:Name="TxtAboutVersion" Text="Watch Dogs 1 · DualSense Suite v1.1.3"
                                                        Foreground="{StaticResource TextMuted}" FontSize="11.5" HorizontalAlignment="Right" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </Border>
@@ -1003,8 +1054,8 @@
                         <!-- FLOATING TOAST NOTIFICATION -->
                         <Border x:Name="ToastBorder" Visibility="Collapsed"
                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
-                                Background="#152338" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
-                                CornerRadius="10" Padding="18,10">
+                                Background="#152327" BorderBrush="{StaticResource CyanBrush}" BorderThickness="1"
+                                CornerRadius="2" Padding="18,10">
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.5"/>
                             </Border.Effect>

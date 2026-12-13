@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.3 (2026-12-13)
+
+- Fixed integer-valued decimal counters being discarded when the wheel monitor is unavailable. The Lua bridge now samples all six feedback channels on every update.
+- Added provisional L1 + right stick profile selection when the game monitor is absent. A game wheel event or a recent single-channel decrease can correct it. The six category mappings do not distinguish all eight preset types. Vanilla layout and timing still need player verification.
+- Added dashboard feedback source, diagnostic snapshot, Lua update reminder and offline replay tests.
+- Redesigned the bilingual hub with a Chicago network motif, multi-resolution app and tray icon, and optional desktop shortcut.
+- **Upgrade** Close the game, update the hub, then use Setup & About → Install / Update Plugins once.
+
 ## v1.1.2 (2026-12-12)
 
 ### Fixed

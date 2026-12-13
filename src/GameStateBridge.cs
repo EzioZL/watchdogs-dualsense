@@ -101,11 +101,12 @@ namespace DS5WD
                     text = sr.ReadToEnd();
                 }
 
+                if (string.IsNullOrWhiteSpace(text)) return _current;
                 _lastWrite = writeTime;
                 _loadedOnce = true;
 
                 var s = Parse(text);
-                s.TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                s.TimestampMs = new DateTimeOffset(writeTime).ToUnixTimeMilliseconds();
 
                 // 弹药表（用于武器差分识别）
                 s.AmmoTable = ReadAmmoTable();
@@ -196,7 +197,7 @@ namespace DS5WD
                 if (!File.Exists(_ammoPath)) return table;
 
                 var wt = File.GetLastWriteTimeUtc(_ammoPath);
-                if (wt == _lastAmmoWrite && _current.AmmoTable != null)
+                if (wt == _lastAmmoWrite && _current.AmmoTable?.Count > 0)
                     return _current.AmmoTable;
 
                 string text;
@@ -204,8 +205,6 @@ namespace DS5WD
                                                FileShare.ReadWrite | FileShare.Delete))
                 using (var sr = new StreamReader(fs))
                     text = sr.ReadToEnd();
-
-                _lastAmmoWrite = wt;
 
                 foreach (var part in text.Split(','))
                 {
@@ -216,10 +215,12 @@ namespace DS5WD
 
                     var id = p.Substring(0, colon).Trim();
                     var cntStr = p.Substring(colon + 1).Trim();
-                    if (int.TryParse(cntStr, NumberStyles.Integer,
-                                     CultureInfo.InvariantCulture, out int cnt))
+                    if (int.TryParse(cntStr, NumberStyles.Integer | NumberStyles.AllowDecimalPoint,
+                                     CultureInfo.InvariantCulture, out int cnt) && cnt >= 0)
                         table[id] = cnt;
                 }
+                // Retry an empty read when Lua is rewriting the file.
+                if (table.Count > 0) _lastAmmoWrite = wt;
             }
             catch (IOException) { }
             catch (Exception) { }

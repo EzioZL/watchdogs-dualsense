@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.1)'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.1.3'
   push:
     tags:
       - 'v*'
@@ -25,6 +25,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '6.0.x'
+
+      - name: Replay feedback recognition
+        run: dotnet run --project tests/Replay.csproj -c Release
 
       - name: Setup MSVC x64 toolchain
         uses: ilammy/msvc-dev-cmd@v1
@@ -60,7 +63,11 @@ jobs:
           $md = @(
             "## Watch Dogs 1 x PlayStation 5 DualSense Suite ``$tag``"
             ''
-            'First-party grade PlayStation 5 **DualSense** & **DualSense Edge** adaptation for *Watch Dogs 1* (PC v1.06.329) — verified on both **Vanilla** and **Windy City V3** modpack, working seamlessly over standard 2-channel Stereo HDMI/TV/speaker audio.'
+            '### v1.1.3 · 更新后请退出游戏，在「插件部署与关于」点击「安装 / 更新游戏插件」。'
+            '- 修复原版小数计数被忽略的问题，增加轮盘辅助识别和实时反馈状态。原版实机表现待玩家验证。'
+            '- 重绘控制中心和应用图标，可在部署页创建桌面快捷方式。'
+            '- **After updating**, close the game and run **Setup & About → Install / Update Plugins** once. This refreshes the Lua bridge.'
+            '- Decimal counter fix, six-channel polling, experimental stick prediction, live profile diagnostics, new UI and icons. Vanilla gameplay confirmation pending.'
             ''
             '### Key Highlights'
             '- **Universal DualSense & DualSense Edge Detection**: Matches by Sony VID/PID (`0x0CE6` / `0x0DF2`) and HID Gamepad capabilities (compatible with standard Windows single-collection drivers, Pico 2 W adapters, and multi-collection drivers).'
@@ -88,7 +95,6 @@ jobs:
           $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
           $ver = $tag.TrimStart('v', 'V')
           $zipName = "DS5WatchDogs-v$ver-win64.zip"
-          gh release delete $tag --yes 2>$null | Out-Null
           gh release create $tag $zipName `
             --title "Watch Dogs 1 x DualSense Suite $tag" `
             --notes-file release_notes.md `

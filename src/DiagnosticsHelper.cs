@@ -318,7 +318,7 @@ namespace DS5WD
                     var fi = new FileInfo(statePath);
                     sb.AppendLine($"  ds5_state.txt      : Exists (Updated {fi.LastWriteTime:yyyy-MM-dd HH:mm:ss}, {fi.Length} bytes)");
                     sb.AppendLine("  ds5_state.txt head :");
-                    foreach (var line in ReadHeadLines(statePath, 15))
+                    foreach (var line in ReadHeadLines(statePath, 40))
                         sb.AppendLine("    " + line);
                 }
                 else
@@ -327,6 +327,13 @@ namespace DS5WD
                 }
             }
             sb.AppendLine();
+
+            string feedback = Path.Combine(logDir, "feedback.log");
+            if (File.Exists(feedback))
+            {
+                sb.AppendLine("Last feedback sample (pid|mode|profile|source 0=default 1=stick 3=wheel 5=ammo|channels|monitor)");
+                foreach (var line in ReadHeadLines(feedback, 1)) sb.AppendLine(line);
+            }
 
             // [6] config.ini
             sb.AppendLine("[6] Current config.ini");

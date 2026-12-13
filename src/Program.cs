@@ -10,7 +10,7 @@ namespace DS5WD
 {
     internal static class Program
     {
-        const string Version = "1.1.2";
+        const string Version = "1.1.3";
         static EngineLogTee _logTee;
 
         // 运行模式
@@ -27,7 +27,31 @@ namespace DS5WD
         static TriggerInference _inference;
         static ContextInference _context;
         static GameStateBridge _bridge;
-        static AmmoWeaponIdentifier _ammoId;
+        static readonly AmmoWeaponIdentifier _ammoId = new();
+        static volatile bool _allowPrediction;
+        static string _pendingPrediction;
+        static long _lastR2Input = -10000;
+        static string _feedbackPath, _lastFeedback;
+        static long _nextFeedbackCheck;
+
+        static void PublishFeedback(long now)
+        {
+            if (now < _nextFeedbackCheck) return;
+            _nextFeedbackCheck = now + 250;
+            var state = _isLiveInWorld ? _bridge?.Current : null;
+            string mode = !_isForegroundNow ? "idle" : _inVehicleNow ? "vehicle" :
+                _standaloneActivePlay ? "fallback" : _isLoadingOrMenu ? "paused" : "live";
+            string status = $"{Environment.ProcessId}|{mode}|{_ammoId.LockedWeapon}|{_ammoId.Confidence}|{AmmoWeaponIdentifier.ChannelCount(state?.AmmoTable)}|{state?.MonitorReady == true}";
+            if (_lastFeedback == status) return;
+            try
+            {
+                _feedbackPath ??= Path.Combine(ResolveLogDir(), "feedback.log");
+                File.WriteAllText(_feedbackPath, status);
+                _lastFeedback = status;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         static EventRouter _events;
         static VehicleHaptics _vehicleHaptics;
         static WeaponHaptics _weaponHaptics;
@@ -119,12 +143,12 @@ namespace DS5WD
         }
 
         static volatile bool _running = true;
-        static string _lastWeapon = "";
+        static volatile string _lastWeapon = "Pistols.1911";
         static long _lastTriggerUpdateMs;
         static long _lastFireTimeMs;
         static long _lastFireMs;
         static bool _lastAiming;
-        static TriggerProfile _currentProfile = WeaponProfiles.Unarmed;
+        static volatile TriggerProfile _currentProfile = WeaponProfiles.Unarmed;
         static bool _verbose;
         static bool _checkOnly;
         static bool _enableTelemetry;
@@ -393,7 +417,6 @@ namespace DS5WD
             else
             {
                 _bridge = new GameStateBridge(StatePath);
-                _ammoId = new AmmoWeaponIdentifier(_bridge);
                 _events = new EventRouter(_haptics, _lights, _vehicleHaptics, _weaponHaptics, _hackHaptics, _footstepHaptics);
                 Console.WriteLine($"状态源　：已连接");
                 Console.WriteLine($"武器原型：{WeaponProfiles.Count} 档");
@@ -434,6 +457,7 @@ namespace DS5WD
 
                 if (_mode == Mode.WithMod) TickWithMod(now);
                 else TickStandalone(now);
+                PublishFeedback(now);
 
                 // 每 500ms 重新声明一次音频输出路径。
                 // 手柄的音频路径是写在输出报告里的，而灯条和扳机的报告不带这个字节，
@@ -495,7 +519,7 @@ namespace DS5WD
                     }
                 }
             }
-            if (!fg || state.IsLoading || state.IsDead) _mapOrMenuOpen = false;
+            if (!fg || (live && (state.IsLoading || state.IsDead))) _mapOrMenuOpen = false;
 
             bool playable = live && fg && !state.IsLoading && !state.IsDead && !_mapOrMenuOpen;
             if (playable && !_wasPlayable)
@@ -510,8 +534,13 @@ namespace DS5WD
 
             _isLiveInWorld = live;
             _isForegroundNow = fg;
-            _isLoadingOrMenu = !live || state.IsLoading || state.WheelOpen || _mapOrMenuOpen;
+            _isLoadingOrMenu = !live || state.IsLoading || state.IsDead || state.WheelOpen || _mapOrMenuOpen;
             _inVehicleNow = live && state.InVehicle;
+            _allowPrediction = live ? playable && !state.InVehicle && !state.MonitorReady && !state.WheelOpen
+                                    : fg && !_mapOrMenuOpen;
+            string prediction = Interlocked.Exchange(ref _pendingPrediction, null);
+            if (_allowPrediction) _ammoId.Predict(prediction, now);
+            if (!live || state.IsLoading || state.IsDead || state.InVehicle) _ammoId.ResetSamples();
             // 关键修复：只有准星指向真正的可黑设施/人物才算黑客目标（不再把普通墙壁地面算成黑客目标拦住换弹！）
             var hk = live ? HackHaptics.Classify(state.HackTarget) : HackKind.Unknown;
             _curHackKind = hk;
@@ -643,15 +672,9 @@ namespace DS5WD
             }
 
             // ── 步行射击模式：轮盘槽位零延迟锁定 + 6 类实弹校准 ──
-            string weaponName = "Pistols.1911";
-            if (_ammoId != null)
-            {
-                _ammoId.UpdateWheelPos(state.WheelPos, now);
-                bool firedRecently = now - _lastFireTimeMs < 1500;
-                _ammoId.Update(state.AmmoTable, now, firedRecently);
-                if (!string.IsNullOrEmpty(_ammoId.LockedWeapon))
-                    weaponName = _ammoId.LockedWeapon;
-            }
+            _ammoId.UpdateWheelPos(state.WheelPos, now);
+            _ammoId.Update(state.AmmoTable, now, now - Interlocked.Read(ref _lastR2Input) < 3000);
+            string weaponName = _ammoId.LockedWeapon;
 
             // 关键优化：看门狗1 平时按住 R2 是冲刺跑步！
             // 只有在按住 L2 举枪瞄准（或状态上报 aiming=1）时才激活 R2 枪械扳机阻力，
@@ -696,7 +719,6 @@ namespace DS5WD
                         if (age.TotalSeconds < 5)
                         {
                             _bridge = new GameStateBridge(StatePath);
-                            _ammoId = new AmmoWeaponIdentifier(_bridge);
                             _events = new EventRouter(_haptics, _lights, _vehicleHaptics, _weaponHaptics, _hackHaptics, _footstepHaptics);
                             _mode = Mode.WithMod;
                             Console.WriteLine("状态源　：检测到游戏 Lua 插件已上线，自动切换为完整模式！");
@@ -717,6 +739,9 @@ namespace DS5WD
             _isLiveInWorld = false;
             _isLoadingOrMenu = !fg || _mapOrMenuOpen;
             _standaloneActivePlay = fg && !_mapOrMenuOpen;
+            _allowPrediction = _standaloneActivePlay;
+            string prediction = Interlocked.Exchange(ref _pendingPrediction, null);
+            if (_allowPrediction) _ammoId.Predict(prediction, now);
 
             _lights.SetState(LightState.Idle);
             _lights.UpdatePlayerLeds(null, false);
@@ -760,11 +785,12 @@ namespace DS5WD
 
             // 兜底举枪扳机：未按 L2 时彻底 0 阻力（主菜单/跑步绝不顶手）；按住 L2 举枪即给温和阻尼与清晰击发墙
             bool r2Armed = _curL2 >= 24;
-            if (r2Armed != _lastR2Armed || now - _lastTriggerUpdateMs > 60)
+            if (_lastWeapon != _ammoId.LockedWeapon || r2Armed != _lastR2Armed || now - _lastTriggerUpdateMs > 60)
             {
                 _lastR2Armed = r2Armed;
                 _lastTriggerUpdateMs = now;
-                var fallbackProf = WeaponProfiles.For("Pistols.1911");
+                _lastWeapon = _ammoId.LockedWeapon;
+                var fallbackProf = WeaponProfiles.For(_lastWeapon);
                 _currentProfile = fallbackProf;
                 if (r2Armed)
                 {
@@ -827,6 +853,7 @@ namespace DS5WD
         // ── 输入线程 ──────────────────────────────────
         static void InputLoop()
         {
+            var wheel = new WheelPrediction();
             var buf = new byte[64];
             int lastR2 = 0, lastL2 = 0;
             bool lastCircle = false, lastSquare = false, lastR1 = false;
@@ -883,9 +910,7 @@ namespace DS5WD
                 // 物理按下触摸板时立刻重置滑动追踪，防止按压抬手时误判成点击或滑动
                 if (input.TouchpadClick) _touch.Reset();
 
-                bool mapTriggerAllowed = _mode == Mode.WithMod
-                    ? (_isForegroundNow && _isLiveInWorld)
-                    : _isForegroundNow;
+                bool mapTriggerAllowed = _isForegroundNow;
                 if (mapTriggerAllowed)
                 {
                     if ((mapBtnNow && !lastMapBtn) || (input.Options && !lastOptions))
@@ -904,6 +929,10 @@ namespace DS5WD
                         _mapOrMenuOpen = false;
                     }
                 }
+                string predicted = wheel.Sample(input, _allowPrediction && !_mapOrMenuOpen, now);
+                if (predicted != null) Interlocked.Exchange(ref _pendingPrediction, predicted);
+                if (input.R2 >= 24 && _isForegroundNow && !_mapOrMenuOpen && !_inVehicleNow)
+                    Interlocked.Exchange(ref _lastR2Input, now);
                 lastMapBtn = mapBtnNow;
                 lastOptions = input.Options;
 
@@ -932,7 +961,7 @@ namespace DS5WD
                             _lastFireMs = now;
                             _lastAutoFireHapticMs = now;
                             if (_events != null) _events.OnFire(_lastWeapon, input.R2, now);
-                            else _weaponHaptics?.Fire("Pistols.1911", input.R2, now);
+                            else _weaponHaptics?.Fire(_lastWeapon, input.R2, now);
                         }
                         else if (_currentProfile.FullAuto && input.R2 >= breakThr)
                         {
@@ -942,7 +971,7 @@ namespace DS5WD
                                 _lastAutoFireHapticMs = now;
                                 _lastFireTimeMs = now;
                                 if (_events != null) _events.OnFire(_lastWeapon, input.R2, now);
-                                else _weaponHaptics?.Fire("Pistols.1911", input.R2, now);
+                                else _weaponHaptics?.Fire(_lastWeapon, input.R2, now);
                             }
                         }
                     }
